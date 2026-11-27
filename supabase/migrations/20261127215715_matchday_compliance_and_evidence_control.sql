@@ -41,7 +41,7 @@ alter table public.referee_reports
 
 alter table public.match_commissioner_reports
   drop constraint if exists match_commissioner_reports_late_reason_length_check,
-  add constraint match_commissioner_reports_late_reason_check check (late_reason is null or char_length(late_reason) <= 1000),
+  add constraint match_commissioner_reports_late_reason_length_check check (late_reason is null or char_length(late_reason) <= 1000),
   drop constraint if exists match_commissioner_reports_status_check,
   add constraint match_commissioner_reports_status_check check (status in ('draft','submitted','reviewed','returned','referred','rejected'));
 
