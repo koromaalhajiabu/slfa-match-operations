@@ -197,11 +197,13 @@
   function renderTeamSheets() {
     const rows=state.team_sheets.map(s=>{
       const m=byId(state.matches,s.match_id),n=m?matchNames(m):{},count=state.report_attachments.filter(a=>a.match_id===s.match_id&&a.report_type==="team_sheet").length;
+      const canCorrect=s.status==="returned_for_correction"&&(isAdmin()||s.submitted_by===state.user.id);
       const reopen=hasRole("super_admin")&&["approved","locked"].includes(s.status)?'<button class="button light small" data-action="reopen-team-sheet" data-id="'+s.id+'">Reopen with reason</button>':"—";
-      return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(byId(state.clubs,s.club_id)?.name||"—")+(s.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(s.status)+'</td><td>'+safeDate(s.submitted_at||s.created_at)+'</td><td>'+(count?'<button class="button light small" data-action="view-evidence" data-match="'+s.match_id+'">Evidence ('+count+')</button>':"—")+'</td><td>'+reopen+'</td></tr>';
+      const correction=canCorrect?'<button class="button light small" data-action="edit-returned-sheet" data-id="'+s.id+'">Correct / resubmit</button>':reopen;
+      return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(byId(state.clubs,s.club_id)?.name||"—")+(s.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(s.status)+'</td><td>'+safeDate(s.submitted_at||s.created_at)+'</td><td>'+(count?'<button class="button light small" data-action="view-evidence" data-match="'+s.match_id+'">Evidence ('+count+')</button>':"—")+'</td><td>'+correction+'</td></tr>';
     });
     const canCreate=hasRole("club_manager")||isAdmin();
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Electronic team sheets</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission status, deadline flags and supporting evidence</p></div></div>'+(canCreate?'<button class="button primary small" data-action="new-team-sheet">＋ Prepare team sheet</button>':"")+'</div>'+table(["Fixture","Submitting club","Kick-off","Status","Submitted","Evidence","Controlled correction"],rows,"No team sheets have been submitted.")+'</section>'+(canCreate&&!state.players.length?'<div style="margin-top:12px">'+empty("Player register is empty","An administrator must add official player records before team sheets can be completed.")+'</div>':"");
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Electronic team sheets</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission status, deadline flags and supporting evidence</p></div></div>'+(canCreate?'<button class="button primary small" data-action="new-team-sheet">＋ Prepare team sheet</button>':"")+'</div>'+table(["Fixture","Submitting club","Kick-off","Status","Submitted","Evidence","Correction / control"],rows,"No team sheets have been submitted.")+'</section>'+(canCreate&&!state.players.length?'<div style="margin-top:12px">'+empty("Player register is empty","An administrator must add official player records before team sheets can be completed.")+'</div>':"");
   }
   function assignedMatches(role) {
     return state.matches.filter(m=>role==="referee"?m.referee_user_id===state.user.id:m.commissioner_user_id===state.user.id);
@@ -460,29 +462,32 @@
       field("Date of birth","date_of_birth","date","")+field("Shirt number","shirt_number","number",'min="1" max="99"')+
       field("Position","position","text",'placeholder="Goalkeeper, Defender, Midfielder, Forward…"')+'</div>'));
   }
-  function newTeamSheet() {
-    const clubIds=isAdmin()?state.clubs.map(c=>c.id):state.memberships.filter(m=>m.role==="club_manager"&&m.club_id).map(m=>m.club_id);
+  function newTeamSheet(sheetId=null) {
+    const editing=sheetId?byId(state.team_sheets,sheetId):null;
+    if(editing&&editing.status!=="returned_for_correction"){toast("Only returned team sheets can be edited here.","error");return;}
+    if(editing&&!isAdmin()&&editing.submitted_by!==state.user.id){toast("Only the submitting club manager can correct this team sheet.","error");return;}
+    const clubIds=editing?[editing.club_id]:(isAdmin()?state.clubs.map(c=>c.id):state.memberships.filter(m=>m.role==="club_manager"&&m.club_id).map(m=>m.club_id));
     const clubs=state.clubs.filter(c=>clubIds.includes(c.id));
-    const relevantMatches=state.matches.filter(m=>clubs.some(c=>c.id===m.home_club_id||c.id===m.away_club_id)&&!["cancelled","completed","abandoned"].includes(m.status));
+    const relevantMatches=state.matches.filter(m=>editing?m.id===editing.match_id:(clubs.some(c=>c.id===m.home_club_id||c.id===m.away_club_id)&&!["cancelled","completed","abandoned"].includes(m.status)));
     if(!relevantMatches.length){toast("No eligible scheduled matches are visible for this club or role.","error");return;}
     const allPlayers=state.players.filter(p=>clubIds.includes(p.club_id)&&p.is_active);
     if(!allPlayers.length){toast("No active players are registered for this club yet.","error");return;}
-    openModal("Prepare electronic team sheet","Select 7–11 starters, provide a reason for a short-handed line-up, and choose a captain and goalkeeper.",modalForm("team-sheet-form",
+    const formHtml=(editing?'<input type="hidden" name="team_sheet_id" value="'+editing.id+'">':"")+
       '<div class="form-grid"><div class="field full"><label>Match<select name="match_id" id="sheet-match" required><option value="">Select match</option>'+options(relevantMatches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
       '<div class="field full"><label>Representing club<select name="club_id" id="sheet-club" required><option value="">Select club</option>'+options(clubs)+'</select></label></div>'+
       '<div class="field full"><label>Starting team <small>Select 7–11 players. At least seven are required. Each player must belong to this club.</small><select name="starting_players" id="sheet-starting" multiple size="8" required></select></label></div>'+
-      '<div class="field full"><label>Reason for fewer than 11 starters <small>Required when fewer than 11 players are listed, in line with the applicable competition team-list procedure.</small><textarea name="short_lineup_reason" maxlength="1000" placeholder="Explain why the team is starting with fewer than 11 players."></textarea></label></div>'+
+      '<div class="field full"><label>Reason for fewer than 11 starters <small>Required when fewer than 11 players are listed.</small><textarea name="short_lineup_reason" maxlength="1000" placeholder="Explain why the team is starting with fewer than 11 players.">'+esc(editing?.short_lineup_reason||"")+'</textarea></label></div>'+
       '<div class="field"><label>Team captain<select name="captain_player_id" id="sheet-captain" required><option value="">Select from starting XI</option></select></label></div>'+
       '<div class="field"><label>Goalkeeper<select name="goalkeeper_player_id" id="sheet-goalkeeper" required><option value="">Select from starting XI</option></select></label></div>'+
       '<div class="field full"><label>Substitutes <small id="subs-limit-hint">Select a match to load the competition limit.</small><select name="sub_players" id="sheet-subs" multiple size="6"></select></label></div>'+
-      '<div class="field full"><label>Late submission explanation <small>Required when the configured deadline has passed.</small><textarea name="late_reason" maxlength="1000" placeholder="Explain the reason for a late team-sheet submission."></textarea></label></div>'+
+      '<div class="field full"><label>Late submission explanation <small>Required when the configured deadline has passed.</small><textarea name="late_reason" maxlength="1000" placeholder="Explain the reason for a late team-sheet submission.">'+esc(editing?.late_reason||"")+'</textarea></label></div>'+
       '<div class="field full"><label>Supporting evidence <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div>'+
-      '<div class="field full"><label>Submission note<textarea name="notes" maxlength="1500" placeholder="Optional note for the match officials"></textarea></label></div></div>'));
+      '<div class="field full"><label>Submission note<textarea name="notes" maxlength="1500" placeholder="Optional note for the match officials">'+esc(editing?.notes||"")+'</textarea></label></div></div>';
+    openModal(editing?"Correct returned team sheet":"Prepare electronic team sheet",editing?"Update the player selection and resubmit the same official record.":"Select 7–11 starters, provide a reason for a short-handed line-up, and choose a captain and goalkeeper.",modalForm("team-sheet-form",formHtml));
     const matchSel=$("#sheet-match"),clubSel=$("#sheet-club"),startSel=$("#sheet-starting"),subSel=$("#sheet-subs");
     const captainSel=$("#sheet-captain"),goalkeeperSel=$("#sheet-goalkeeper");
     function currentMaxSubstitutes(){
-      const match=byId(state.matches,matchSel.value);
-      const competition=match?byId(state.competitions,match.competition_id):null;
+      const match=byId(state.matches,matchSel.value),competition=match?byId(state.competitions,match.competition_id):null;
       return Number(competition?.max_named_substitutes??12);
     }
     function refreshLineupChoices(){
@@ -495,16 +500,13 @@
     }
     function refreshPlayerOptions(){
       const selectedStart=[...startSel.selectedOptions].map(o=>o.value),selectedSubs=[...subSel.selectedOptions].map(o=>o.value);
-      const clubPlayers=allPlayers.filter(p=>p.club_id===clubSel.value);
-      const markup=options(clubPlayers,"id",p=>(p.shirt_number?"#"+p.shirt_number+" · ":"")+p.full_name);
+      const clubPlayers=allPlayers.filter(p=>p.club_id===clubSel.value),markup=options(clubPlayers,"id",p=>(p.shirt_number?"#"+p.shirt_number+" · ":"")+p.full_name);
       startSel.innerHTML=markup;subSel.innerHTML=markup;
       [...startSel.options].forEach(o=>o.selected=selectedStart.includes(o.value));
       [...subSel.options].forEach(o=>o.selected=selectedSubs.includes(o.value));
       refreshLineupChoices();
     }
-    function refreshSubstituteHint(){
-      $("#subs-limit-hint").textContent="This competition permits up to "+currentMaxSubstitutes()+" named substitutes.";
-    }
+    function refreshSubstituteHint(){$("#subs-limit-hint").textContent="This competition permits up to "+currentMaxSubstitutes()+" named substitutes.";}
     clubSel.addEventListener("change",refreshPlayerOptions);
     startSel.addEventListener("change",refreshLineupChoices);
     matchSel.addEventListener("change",()=>{
@@ -515,6 +517,20 @@
       } else [...clubSel.options].forEach(o=>o.disabled=false);
       refreshSubstituteHint();
     });
+    if(editing){
+      matchSel.value=editing.match_id;clubSel.value=editing.club_id;
+      [...clubSel.options].forEach(o=>{if(o.value)o.disabled=!(o.value===editing.club_id);});
+      refreshPlayerOptions();
+      const lines=state.team_sheet_players.filter(x=>x.team_sheet_id===editing.id);
+      const selectedStarts=lines.filter(x=>x.selection_type==="starting_xi").map(x=>x.player_id);
+      const selectedSubs=lines.filter(x=>x.selection_type==="substitute").map(x=>x.player_id);
+      [...startSel.options].forEach(o=>o.selected=selectedStarts.includes(o.value));
+      [...subSel.options].forEach(o=>o.selected=selectedSubs.includes(o.value));
+      refreshLineupChoices();
+      captainSel.value=editing.captain_player_id||"";goalkeeperSel.value=editing.goalkeeper_player_id||"";
+    } else {
+      matchSel.addEventListener("change",()=>{const m=byId(state.matches,matchSel.value);if(m&&clubSel.value&&!([m.home_club_id,m.away_club_id].includes(clubSel.value))){clubSel.value="";refreshPlayerOptions();}});
+    }
     refreshSubstituteHint();
   }
   function reportMatchOptions(role) {
@@ -642,18 +658,27 @@
       if(new Set([...starters,...subs]).size!==starters.length+subs.length)throw new Error("A player cannot appear twice on the same team sheet.");
       const m=byId(state.matches,data.match_id);
       if(!m||![m.home_club_id,m.away_club_id].includes(data.club_id))throw new Error("Select a club taking part in the selected match.");
-      const competition=byId(state.competitions,m.competition_id);
-      const maxSubs=Number(competition?.max_named_substitutes??12);
+      const competition=byId(state.competitions,m.competition_id),maxSubs=Number(competition?.max_named_substitutes??12);
       if(subs.length>maxSubs)throw new Error("This competition permits up to "+maxSubs+" named substitutes.");
-      const {data:sheet,error}=await db.from("team_sheets").insert({match_id:data.match_id,club_id:data.club_id,submitted_by:state.user.id,status:"draft",captain_player_id:data.captain_player_id,goalkeeper_player_id:data.goalkeeper_player_id,short_lineup_reason:data.short_lineup_reason?.trim()||null,late_reason:data.late_reason?.trim()||null,notes:data.notes||null}).select("id").single();
-      if(error)throw error;
-      const lines=[...starters.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"starting_xi",shirt_number:byId(state.players,id)?.shirt_number??null})),...subs.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"substitute",shirt_number:byId(state.players,id)?.shirt_number??null}))];
-      const {error:playerError}=await db.from("team_sheet_players").insert(lines);
-      if(playerError)throw playerError;
-      const {error:updateError}=await db.from("team_sheets").update({status:"submitted",submitted_at:new Date().toISOString()}).eq("id",sheet.id);
+      const lines=[...starters.map(id=>({player_id:id,selection_type:"starting_xi",shirt_number:byId(state.players,id)?.shirt_number??null})),...subs.map(id=>({player_id:id,selection_type:"substitute",shirt_number:byId(state.players,id)?.shirt_number??null}))];
+      let sheetId=data.team_sheet_id||null;
+      if(sheetId) {
+        const existing=byId(state.team_sheets,sheetId);
+        if(!existing||existing.status!=="returned_for_correction")throw new Error("This team sheet is not open for correction.");
+        if(!isAdmin()&&existing.submitted_by!==state.user.id)throw new Error("Only the submitting club manager can correct this team sheet.");
+        const {error:sheetUpdateError}=await db.from("team_sheets").update({status:"returned_for_correction",captain_player_id:data.captain_player_id,goalkeeper_player_id:data.goalkeeper_player_id,short_lineup_reason:data.short_lineup_reason?.trim()||null,late_reason:data.late_reason?.trim()||null,notes:data.notes||null}).eq("id",sheetId);
+        if(sheetUpdateError)throw sheetUpdateError;
+        const {error:deleteError}=await db.from("team_sheet_players").delete().eq("team_sheet_id",sheetId);if(deleteError)throw deleteError;
+      } else {
+        const {data:sheet,error}=await db.from("team_sheets").insert({match_id:data.match_id,club_id:data.club_id,submitted_by:state.user.id,status:"draft",captain_player_id:data.captain_player_id,goalkeeper_player_id:data.goalkeeper_player_id,short_lineup_reason:data.short_lineup_reason?.trim()||null,late_reason:data.late_reason?.trim()||null,notes:data.notes||null}).select("id").single();
+        if(error)throw error;sheetId=sheet.id;
+      }
+      const rows=lines.map(line=>({...line,team_sheet_id:sheetId}));
+      const {error:playerError}=await db.from("team_sheet_players").insert(rows);if(playerError)throw playerError;
+      const {error:updateError}=await db.from("team_sheets").update({status:"submitted",submitted_at:new Date().toISOString(),late_reason:data.late_reason?.trim()||null}).eq("id",sheetId);
       if(updateError)throw updateError;
       if(file?.size){try{await saveAttachment(data.match_id,"team_sheet",file,{clubId:data.club_id});}catch(e){toast("Team sheet submitted, but evidence upload failed: "+errorMessage(e),"error");}}
-      toast("Electronic team sheet submitted.");
+      toast(data.team_sheet_id?"Corrected team sheet resubmitted.":"Electronic team sheet submitted.");
     } else if(form.id==="referee-form") {
       const payload={match_id:data.match_id,submitted_by:state.user.id,status:"submitted",actual_kickoff_at:dt(data.actual_kickoff_at),actual_fulltime_at:dt(data.actual_fulltime_at),half_time_home_score:num(data.half_time_home_score),half_time_away_score:num(data.half_time_away_score),full_time_home_score:num(data.full_time_home_score),full_time_away_score:num(data.full_time_away_score),match_summary:data.match_summary||null,referee_observations:data.referee_observations||null,late_reason:data.late_reason?.trim()||null,submitted_at:new Date().toISOString()};
       const {error}=await db.from("referee_reports").insert(payload);if(error)throw error;
@@ -736,7 +761,7 @@
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
