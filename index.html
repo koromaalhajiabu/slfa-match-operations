@@ -37,6 +37,16 @@
     <footer>Independent SLFA Match Operations workspace · Powered by Koroma Leone Tech</footer>
   </div>
 
+    <section id="maintenance-screen" class="maintenance-screen" hidden>
+    <div class="maintenance-card">
+      <div class="brand-mark">SLFA</div>
+      <p class="eyebrow">SYSTEM MAINTENANCE</p>
+      <h1 data-maintenance-title>System temporarily suspended</h1>
+      <p data-maintenance-message>SLFA Match Operations is temporarily unavailable while the technical maintainer performs maintenance.</p>
+      <p class="fine-print">The SLFA Match Operations database remains protected. Please contact the system administrator for an update.</p>
+    </div>
+  </section>
+
   <div id="app-shell" class="app-shell" hidden>
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand"><div class="brand-mark small">SLFA</div><div><strong>Match Operations</strong><span>OFFICIAL WORKSPACE</span></div></div>
@@ -72,6 +82,7 @@
           <div><p class="eyebrow" id="page-eyebrow">MATCH OPERATIONS</p><h1 id="page-title">Overview</h1><p id="page-description" class="muted">Operational status across your permitted competitions.</p></div>
           <div class="page-heading-side"><span class="date-label" id="today-label"></span><span class="role-pill" id="active-role-pill"></span></div>
         </div>
+        <div id="system-banner" class="system-banner" hidden></div>
         <div id="page-content"></div>
       </section>
     </main>
