@@ -9,7 +9,7 @@
   const db = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
-  const state = { user:null, memberships:[], activeMembership:null, page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], audit_logs:[], match_officials:[] };
+  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], audit_logs:[], match_officials:[] };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor" };
   const navItems = [
     ["dashboard","▦","Overview",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
@@ -22,7 +22,8 @@
     ["commissioner","▣","Commissioner reports",["super_admin","slfa_admin","competition_admin","match_commissioner","read_only_auditor"]],
     ["incidents","⚑","Incidents",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
     ["review","✓","Review centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
-    ["audit","⌁","Audit trail",["super_admin","slfa_admin","read_only_auditor"]]
+    ["audit","⌁","Audit trail",["super_admin","slfa_admin","read_only_auditor"]],
+    ["access","⚙","Access management",["super_admin"]]
   ];
   const adminRoles = ["super_admin","slfa_admin","competition_admin"];
   const globalAdmins = ["super_admin","slfa_admin"];
@@ -77,6 +78,19 @@
     state.memberships = members || [];
     if (!state.memberships.length) { accessPending(); return false; }
     state.activeMembership = state.memberships[0];
+    if (hasRole("super_admin")) {
+      const [requestsResult,membersResult] = await Promise.all([
+        db.from("access_requests").select("*").order("requested_at",{ascending:false}).limit(600),
+        db.from("user_memberships").select("*").order("created_at",{ascending:false}).limit(600)
+      ]);
+      if (requestsResult.error) throw requestsResult.error;
+      if (membersResult.error) throw membersResult.error;
+      state.access_requests = requestsResult.data || [];
+      state.all_memberships = membersResult.data || [];
+    } else {
+      state.access_requests = [];
+      state.all_memberships = [];
+    }
     const tables = ["competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","report_reviews","audit_logs","match_officials"];
     const order = {competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",report_reviews:"created_at",audit_logs:"occurred_at",match_officials:"created_at"};
     const loaded = await Promise.all(tables.map(async t => [t,await runQuery(t,"*",order[t])]));
@@ -101,13 +115,16 @@
     commissioner:["OFFICIAL REPORTING","Match commissioner reports","Submit operational, venue, safety and officials' observations."],
     incidents:["DISCIPLINARY RECORDS","Match incidents","Log cards, misconduct, injury and match-day incidents."],
     review:["ADMINISTRATION","Report review centre","Record review decisions and return reports for correction."],
-    audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."]
+    audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."],
+    access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."]
   };
   function renderPage(page) {
     if (!pageMeta[page]) page="dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    $("#page-content").innerHTML = ({dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,audit:renderAudit})[page]();
+    const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,audit:renderAudit,access:renderAccess};
+    if (page === "access" && !hasRole("super_admin")) page = "dashboard";
+    $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
   }
   function card(title,value,foot,icon) {
@@ -150,8 +167,8 @@
     return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match schedule</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+state.matches.length+' accessible matches</p></div></div>'+(isAdmin()?'<div class="table-actions"><button class="button light small" data-action="new-venue">＋ Venue</button><button class="button light small" data-action="new-appointment">＋ Appoint official</button><button class="button primary small" data-action="new-match">＋ Add match</button></div>':"")+'</div>'+table(["Match no.","Competition","Fixture","Kick-off","Status","Score","Appointed officials"],rows,"No match records are available to this account.")+'</section>';
   }
   function renderCompetitions() {
-    const rows=state.competitions.map(c=>'<tr><td class="td-strong">'+esc(c.name)+'</td><td>'+esc(c.competition_type)+'</td><td>'+esc(c.season_label||"—")+'</td><td>'+esc(c.governing_body)+'</td><td>'+statusPill(c.is_active?"active":"inactive")+'</td></tr>');
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Competitions</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Official competition structure</p></div></div>'+(hasRole("super_admin")||hasRole("slfa_admin")?'<button class="button primary small" data-action="new-competition">＋ Add competition</button>':"")+'</div>'+table(["Competition","Type","Season","Governing body","Status"],rows,"No competitions have been registered.")+'</section>';
+    const rows=state.competitions.map(c=>'<tr><td class="td-strong">'+esc(c.name)+'</td><td>'+esc(c.competition_type)+'</td><td>'+esc(c.season_label||"—")+'</td><td>'+Number(c.max_named_substitutes??12)+' named</td><td>'+Number(c.max_substitutions??5)+' used · '+Number(c.substitution_opportunities??3)+' opportunities</td><td>'+statusPill(c.is_active?"active":"inactive")+'</td><td>'+(hasRole("super_admin")?'<button class="button light small" data-action="edit-competition" data-id="'+esc(c.id)+'">Edit rules</button>':"")+'</td></tr>');
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Competitions & match regulations</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Competition-specific squad and substitution settings</p></div></div>'+(hasRole("super_admin")||hasRole("slfa_admin")?'<button class="button primary small" data-action="new-competition">＋ Add competition</button>':"")+'</div>'+table(["Competition","Type","Season","Named substitutes","Substitutions","Status","Settings"],rows,"No competitions have been registered.")+'</section>';
   }
   function renderClubs() {
     const rows=state.clubs.map(c=>'<tr><td class="td-strong">'+esc(c.name)+'</td><td>'+esc(byId(state.competitions,c.competition_id)?.name||"—")+'</td><td>'+esc(c.short_name||"—")+'</td><td>'+esc(c.contact_email||"—")+'</td><td>'+statusPill(c.is_active?"active":"inactive")+'</td></tr>');
@@ -199,6 +216,40 @@
     const rows=state.audit_logs.map(a=>'<tr><td>'+safeDate(a.occurred_at)+'</td><td class="td-strong">'+esc(a.action)+'</td><td>'+esc(a.entity_table)+'</td><td>'+esc(a.entity_id||"—")+'</td><td>'+esc(a.actor_user_id||"System")+'</td></tr>');
     return '<section class="table-panel"><div class="table-head"><div><h3>Audit events</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Records are produced by database audit triggers on tracked entities</p></div></div>'+table(["Time (Freetown)","Action","Entity","Record ID","Actor UID"],rows,"No audit events are visible yet.")+'</section>';
   }
+  function renderAccess() {
+    if (!hasRole("super_admin")) return empty("Restricted area","Only the SLFA Super Admin can manage account access.");
+    const rows=state.access_requests.map(r=>{
+      const memberships=state.all_memberships.filter(m=>m.user_id===r.user_id);
+      const active=memberships.filter(m=>m.is_active);
+      const roleText=active.length?active.map(m=>esc(roleNamesFor(m.role))+(m.competition_id?" · scoped":"")+(m.club_id?" · club":"")).join("<br>"):"No active role";
+      const actions='<button class="button primary small" data-action="assign-role" data-user="'+esc(r.user_id)+'">Assign / change role</button>'+
+        active.map(m=>'<button class="button danger small" data-action="disable-membership" data-membership="'+esc(m.id)+'">Disable '+esc(roleNamesFor(m.role))+'</button>').join(" ");
+      return '<tr><td class="td-strong">'+esc(r.display_name||r.email)+'</td><td>'+esc(r.email)+'</td><td><code class="account-id">'+esc(r.user_id)+'</code></td><td>'+statusPill(r.status)+'</td><td>'+roleText+'</td><td><div class="access-actions">'+actions+'</div></td></tr>';
+    });
+    return '<section class="section-stack"><div class="panel"><div class="panel-head"><div><h3>Operational access control</h3><p>Approve registered accounts, assign competition-scoped or club-scoped roles, and disable access when duties end.</p></div></div><p class="muted">Only existing registered users appear below. The developer role is intentionally not available here. Technical ownership is maintained through repository and Supabase project permissions.</p></div><section class="table-panel"><div class="table-head"><div><h3>Registered accounts</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+state.access_requests.length+' account requests</p></div></div>'+table(["Name","Email","Account UID","Request","Active role(s)","Actions"],rows,"No registered user accounts are awaiting or have received access.")+'</section><section class="panel"><div class="panel-head"><div><h3>Role boundaries</h3><p>Grant the least privilege required for each person’s work.</p></div></div><div class="role-guide"><p><strong>SLFA Administrator:</strong> broader operational administration; cannot manage membership roles or developer ownership.</p><p><strong>Competition Administrator:</strong> scoped to assigned competition records and reports.</p><p><strong>Club Manager:</strong> scoped to their registered club, players and electronic team sheets.</p><p><strong>Referee / Match Commissioner:</strong> only assigned match reporting workflows.</p><p><strong>Read-only Auditor:</strong> inspection access, without operational write permissions.</p></div></section></section>';
+  }
+  function newMembership(userId) {
+    if (!hasRole("super_admin")) { toast("Only the Super Admin can assign roles.","error"); return; }
+    const request=state.access_requests.find(r=>r.user_id===userId);
+    if (!request) { toast("Registered account not found. Refresh the workspace.","error"); return; }
+    const body='<input type="hidden" name="user_id" value="'+esc(userId)+'"><div class="form-grid">'+
+      field("Account email","email","email",'value="'+esc(request.email)+'" readonly')+
+      field("Display name","display_name","text",'maxlength="150" value="'+esc(request.display_name||"")+'" placeholder="Full name of account holder"')+
+      '<div class="field full"><label>Operational role<select name="role" required><option value="">Choose role</option><option value="super_admin">Super Admin</option><option value="slfa_admin">SLFA Administrator</option><option value="competition_admin">Competition Administrator</option><option value="club_manager">Club Manager</option><option value="referee">Referee</option><option value="match_commissioner">Match Commissioner</option><option value="read_only_auditor">Read-only Auditor</option></select></label></div>'+
+      '<div class="field"><label>Competition scope<select name="competition_id"><option value="">All / not applicable</option>'+options(state.competitions)+'</select></label></div>'+
+      '<div class="field"><label>Club scope<select name="club_id"><option value="">Not applicable</option>'+options(state.clubs)+'</select></label></div>'+
+      '<div class="field full"><small>Competition Administrators must have a competition. Club Managers must have a club. Global Super Admin and SLFA Administrator roles cannot be scoped. Assigning a role approves the account request.</small></div></div>';
+    openModal("Assign operational access","Select the minimum role and scope that this registered account requires.",modalForm("membership-form",body,"Save access"));
+  }
+  async function disableMembership(membershipId) {
+    if (!hasRole("super_admin")) { toast("Only the Super Admin can disable roles.","error"); return; }
+    const membership=state.all_memberships.find(m=>m.id===membershipId);
+    if (!membership) { toast("Membership not found. Refresh the workspace.","error"); return; }
+    if (!window.confirm("Disable "+roleNamesFor(membership.role)+" for this account? The action will be recorded in the audit trail.")) return;
+    const {error}=await db.rpc("disable_slfa_membership",{p_membership_id:membershipId});
+    if (error) throw error;
+    await loadData(); renderPage("access"); toast("Role disabled and access updated.");
+  }
   function options(items, valueKey="id", labelFn=x=>x.name) {
     return items.map(x=>'<option value="'+esc(x[valueKey])+'">'+esc(labelFn(x))+'</option>').join("");
   }
@@ -213,11 +264,23 @@
   function modalForm(form,body,submitText="Save record") {
     return '<form id="'+form+'" class="modal-form">'+body+'<div class="form-actions"><button class="button light" type="button" data-action="close-modal">Cancel</button><button class="button primary" type="submit">'+submitText+'</button></div></form>';
   }
-  function newCompetition() {
-    openModal("Register competition","Create an approved competition record.",modalForm("competition-form",
-      '<div class="form-grid">'+field("Competition name","name","text",'required maxlength="150"')+
-      '<div class="field"><label>Competition type<select name="competition_type" required><option value="league">League</option><option value="cup">Cup</option><option value="tournament">Tournament</option><option value="friendly">Friendly</option><option value="other">Other</option></select></label></div>'+
-      field("Season label","season_label","text",'placeholder="e.g. 2026/27"')+field("Governing body","governing_body","text",'value="Sierra Leone Football Association" required')+'</div>'));
+  function newCompetition(competitionId=null) {
+    const c=competitionId?byId(state.competitions,competitionId):null;
+    const attrs=(value,min,max)=>'type="number" min="'+min+'" max="'+max+'" value="'+Number(value)+'" required';
+    const checkbox=(name,label,checked)=>'<div class="field"><label class="checkbox-field"><input type="checkbox" name="'+name+'" '+(checked?'checked':'')+'> '+label+'</label></div>';
+    const typeOptions=["league","cup","tournament","friendly","other"].map(v=>'<option value="'+v+'" '+((c?.competition_type||"league")===v?'selected':'')+'>'+v.charAt(0).toUpperCase()+v.slice(1)+'</option>').join("");
+    const body='<input type="hidden" name="competition_id" value="'+esc(c?.id||"")+'"><div class="form-grid">'+
+      field("Competition name","name","text",'required maxlength="150" value="'+esc(c?.name||"")+'"')+
+      '<div class="field"><label>Competition type<select name="competition_type" required>'+typeOptions+'</select></label></div>'+
+      field("Season label","season_label","text",'maxlength="40" placeholder="e.g. 2026/27" value="'+esc(c?.season_label||"")+'"')+
+      field("Governing body","governing_body","text",'value="'+esc(c?.governing_body||"Sierra Leone Football Association")+'" required')+
+      '<div class="field"><label>Maximum named substitutes<input name="max_named_substitutes" '+attrs(c?.max_named_substitutes??12,3,15)+'></label><small>Competition regulations: 3–15.</small></div>'+
+      '<div class="field"><label>Maximum substitutions per team<input name="max_substitutions" '+attrs(c?.max_substitutions??5,0,5)+'></label></div>'+
+      '<div class="field"><label>Substitution opportunities per team<input name="substitution_opportunities" '+attrs(c?.substitution_opportunities??3,0,5)+'></label></div>'+
+      checkbox("allow_extra_time_substitute","Allow an additional substitute in extra time",!!c?.allow_extra_time_substitute)+
+      checkbox("allow_return_substitutions","Allow return substitutions (where competition rules permit)",!!c?.allow_return_substitutions)+
+      '</div>';
+    openModal(c?"Update competition regulations":"Register competition",c?"Update the competition's squad and substitution rules.":"Create a competition and set its match regulations.",modalForm("competition-form",body,c?"Save regulations":"Create competition"));
   }
   function newClub() {
     openModal("Register club","Add a club under an existing competition.",modalForm("club-form",
@@ -263,13 +326,29 @@
     if(!relevantMatches.length){toast("No eligible scheduled matches are visible for this club or role.","error");return;}
     const allPlayers=state.players.filter(p=>clubIds.includes(p.club_id)&&p.is_active);
     if(!allPlayers.length){toast("No active players are registered for this club yet.","error");return;}
-    openModal("Prepare electronic team sheet","Select exactly 11 starting players and any substitutes. Only players registered to the selected club are offered.",modalForm("team-sheet-form",
+    openModal("Prepare electronic team sheet","Select 11 starters, a captain, a goalkeeper and substitutes within the competition limit.",modalForm("team-sheet-form",
       '<div class="form-grid"><div class="field full"><label>Match<select name="match_id" id="sheet-match" required><option value="">Select match</option>'+options(relevantMatches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
       '<div class="field full"><label>Representing club<select name="club_id" id="sheet-club" required><option value="">Select club</option>'+options(clubs)+'</select></label></div>'+
-      '<div class="field full"><label>Starting XI <small>Select exactly 11 players.</small><select name="starting_players" id="sheet-starting" multiple size="8" required></select></label></div>'+
-      '<div class="field full"><label>Substitutes <small>Optional · select up to 12 players.</small><select name="sub_players" id="sheet-subs" multiple size="6"></select></label></div>'+
+      '<div class="field full"><label>Starting XI <small>Exactly 11 players. Each player must belong to this club.</small><select name="starting_players" id="sheet-starting" multiple size="8" required></select></label></div>'+
+      '<div class="field"><label>Team captain<select name="captain_player_id" id="sheet-captain" required><option value="">Select from starting XI</option></select></label></div>'+
+      '<div class="field"><label>Goalkeeper<select name="goalkeeper_player_id" id="sheet-goalkeeper" required><option value="">Select from starting XI</option></select></label></div>'+
+      '<div class="field full"><label>Substitutes <small id="subs-limit-hint">Select a match to load the competition limit.</small><select name="sub_players" id="sheet-subs" multiple size="6"></select></label></div>'+
       '<div class="field full"><label>Submission note<textarea name="notes" maxlength="1500" placeholder="Optional note for the match officials"></textarea></label></div></div>'));
-    const clubSel=$("#sheet-club"),startSel=$("#sheet-starting"),subSel=$("#sheet-subs");
+    const matchSel=$("#sheet-match"),clubSel=$("#sheet-club"),startSel=$("#sheet-starting"),subSel=$("#sheet-subs");
+    const captainSel=$("#sheet-captain"),goalkeeperSel=$("#sheet-goalkeeper");
+    function currentMaxSubstitutes(){
+      const match=byId(state.matches,matchSel.value);
+      const competition=match?byId(state.competitions,match.competition_id):null;
+      return Number(competition?.max_named_substitutes??12);
+    }
+    function refreshLineupChoices(){
+      const picked=allPlayers.filter(p=>[...startSel.selectedOptions].some(o=>o.value===p.id));
+      const previousCaptain=captainSel.value,previousGoalkeeper=goalkeeperSel.value;
+      const markup='<option value="">Select player</option>'+options(picked,"id",p=>(p.shirt_number?"#"+p.shirt_number+" · ":"")+p.full_name);
+      captainSel.innerHTML=markup;goalkeeperSel.innerHTML=markup;
+      if(picked.some(p=>p.id===previousCaptain))captainSel.value=previousCaptain;
+      if(picked.some(p=>p.id===previousGoalkeeper))goalkeeperSel.value=previousGoalkeeper;
+    }
     function refreshPlayerOptions(){
       const selectedStart=[...startSel.selectedOptions].map(o=>o.value),selectedSubs=[...subSel.selectedOptions].map(o=>o.value);
       const clubPlayers=allPlayers.filter(p=>p.club_id===clubSel.value);
@@ -277,15 +356,22 @@
       startSel.innerHTML=markup;subSel.innerHTML=markup;
       [...startSel.options].forEach(o=>o.selected=selectedStart.includes(o.value));
       [...subSel.options].forEach(o=>o.selected=selectedSubs.includes(o.value));
+      refreshLineupChoices();
+    }
+    function refreshSubstituteHint(){
+      $("#subs-limit-hint").textContent="This competition permits up to "+currentMaxSubstitutes()+" named substitutes.";
     }
     clubSel.addEventListener("change",refreshPlayerOptions);
-    $("#sheet-match")?.addEventListener("change",()=>{
-      const m=byId(state.matches,$("#sheet-match").value);
+    startSel.addEventListener("change",refreshLineupChoices);
+    matchSel.addEventListener("change",()=>{
+      const m=byId(state.matches,matchSel.value);
       if(m){
         [...clubSel.options].forEach(o=>{if(o.value)o.disabled=!(o.value===m.home_club_id||o.value===m.away_club_id);});
         if(clubSel.selectedOptions[0]?.disabled){clubSel.value="";refreshPlayerOptions();}
       } else [...clubSel.options].forEach(o=>o.disabled=false);
+      refreshSubstituteHint();
     });
+    refreshSubstituteHint();
   }
   function reportMatchOptions(role) {
     const matches=(role==="referee"||role==="commissioner")?assignedMatches(role):state.matches;
@@ -360,8 +446,16 @@
     const dt = v => v ? new Date(v).toISOString() : null;
     const file=fd.get("attachment");
     if(form.id==="competition-form") {
-      const {error}=await db.from("competitions").insert({name:data.name,competition_type:data.competition_type,season_label:data.season_label||null,governing_body:data.governing_body,is_active:true});if(error)throw error;
-      toast("Competition created."); 
+      const payload={name:data.name,competition_type:data.competition_type,season_label:data.season_label||null,governing_body:data.governing_body,max_named_substitutes:num(data.max_named_substitutes),max_substitutions:num(data.max_substitutions),substitution_opportunities:num(data.substitution_opportunities),allow_extra_time_substitute:data.allow_extra_time_substitute==="on",allow_return_substitutions:data.allow_return_substitutions==="on"};
+      const result=data.competition_id
+        ? await db.from("competitions").update(payload).eq("id",data.competition_id)
+        : await db.from("competitions").insert({...payload,is_active:true});
+      if(result.error)throw result.error;
+      toast(data.competition_id?"Competition regulations updated.":"Competition created.");
+    } else if(form.id==="membership-form") {
+      const {error}=await db.rpc("assign_slfa_membership",{p_user_id:data.user_id,p_role:data.role,p_display_name:data.display_name||null,p_competition_id:data.competition_id||null,p_club_id:data.club_id||null});
+      if(error)throw error;
+      toast("Operational role assigned and access request approved.");
     } else if(form.id==="club-form") {
       const {error}=await db.from("clubs").insert({competition_id:data.competition_id,name:data.name,short_name:data.short_name||null,contact_email:data.contact_email||null,is_active:true});if(error)throw error;
       toast("Club created.");
@@ -387,14 +481,19 @@
     } else if(form.id==="team-sheet-form") {
       const starters=[...form.elements.starting_players.selectedOptions].map(o=>o.value);
       const subs=[...form.elements.sub_players.selectedOptions].map(o=>o.value);
-      if(starters.length!==11)throw new Error("Select exactly 11 starting players.");
-      if(subs.length>12)throw new Error("A maximum of 12 substitutes can be selected.");
+      if(starters.length!==11)throw new Error("An official starting line-up must contain exactly 11 players.");
+      if(subs.length>15)throw new Error("The maximum permitted named substitutes is 15.");
+      if(!starters.includes(data.captain_player_id))throw new Error("The team captain must be selected from the starting XI.");
+      if(!starters.includes(data.goalkeeper_player_id))throw new Error("The goalkeeper must be selected from the starting XI.");
       if(new Set([...starters,...subs]).size!==starters.length+subs.length)throw new Error("A player cannot appear twice on the same team sheet.");
       const m=byId(state.matches,data.match_id);
       if(!m||![m.home_club_id,m.away_club_id].includes(data.club_id))throw new Error("Select a club taking part in the selected match.");
-      const {data:sheet,error}=await db.from("team_sheets").insert({match_id:data.match_id,club_id:data.club_id,submitted_by:state.user.id,status:"draft",notes:data.notes||null}).select("id").single();
+      const competition=byId(state.competitions,m.competition_id);
+      const maxSubs=Number(competition?.max_named_substitutes??12);
+      if(subs.length>maxSubs)throw new Error("This competition permits up to "+maxSubs+" named substitutes.");
+      const {data:sheet,error}=await db.from("team_sheets").insert({match_id:data.match_id,club_id:data.club_id,submitted_by:state.user.id,status:"draft",captain_player_id:data.captain_player_id,goalkeeper_player_id:data.goalkeeper_player_id,notes:data.notes||null}).select("id").single();
       if(error)throw error;
-      const lines=[...starters.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"starting_xi"})),...subs.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"substitute"}))];
+      const lines=[...starters.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"starting_xi",shirt_number:byId(state.players,id)?.shirt_number??null})),...subs.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"substitute",shirt_number:byId(state.players,id)?.shirt_number??null}))];
       const {error:playerError}=await db.from("team_sheet_players").insert(lines);
       if(playerError)throw playerError;
       const {error:updateError}=await db.from("team_sheets").update({status:"submitted",submitted_at:new Date().toISOString()}).eq("id",sheet.id);
@@ -477,7 +576,7 @@
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
