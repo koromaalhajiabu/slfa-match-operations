@@ -239,14 +239,14 @@
 
   function getComplianceAlerts() {
     const now=Date.now(),horizon=24*60*60*1000,alerts=[];
-    const submittedSheets=new Set(state.team_sheets.filter(s=>["submitted","approved","locked"].includes(s.status)).map(s=>s.match_id+"|"+s.club_id));
+    const submittedSheets=new Set(state.team_sheets.filter(s=>["submitted","under_review","approved","locked"].includes(s.status)).map(s=>s.match_id+"|"+s.club_id));
     for(const m of state.matches.filter(x=>!["cancelled","abandoned"].includes(x.status))) {
       const c=byId(state.competitions,m.competition_id);
       for(const clubId of [m.home_club_id,m.away_club_id]) if(!submittedSheets.has(m.id+"|"+clubId)) {
         const deadline=new Date(new Date(m.kickoff_at).getTime()-Number(c?.team_sheet_deadline_minutes??60)*60000);
         if(deadline.getTime()<=now+horizon) alerts.push({type:"Team sheet",match:m,deadline,reason:"Missing team sheet · "+(byId(state.clubs,clubId)?.name||"club"),overdue:deadline.getTime()<now});
       }
-      if(m.referee_user_id&&!state.referee_reports.some(r=>r.match_id===m.id&&["submitted","reviewed"].includes(r.status))) {
+      if(m.referee_user_id&&!state.referee_reports.some(r=>r.match_id===m.id&&["submitted","under_review","reviewed"].includes(r.status))) {
         const deadline=new Date(new Date(m.kickoff_at).getTime()+Number(c?.referee_report_deadline_hours??24)*3600000);
         if(deadline.getTime()<=now+horizon) alerts.push({type:"Referee report",match:m,deadline,reason:"Missing referee report",overdue:deadline.getTime()<now});
       }
