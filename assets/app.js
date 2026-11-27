@@ -197,10 +197,11 @@
   function renderTeamSheets() {
     const rows=state.team_sheets.map(s=>{
       const m=byId(state.matches,s.match_id),n=m?matchNames(m):{},count=state.report_attachments.filter(a=>a.match_id===s.match_id&&a.report_type==="team_sheet").length;
-      return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(byId(state.clubs,s.club_id)?.name||"—")+(s.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(s.status)+'</td><td>'+safeDate(s.submitted_at||s.created_at)+'</td><td>'+(count?'<button class="button light small" data-action="view-evidence" data-match="'+s.match_id+'">Evidence ('+count+')</button>':"—")+'</td></tr>';
+      const reopen=hasRole("super_admin")&&["approved","locked"].includes(s.status)?'<button class="button light small" data-action="reopen-team-sheet" data-id="'+s.id+'">Reopen with reason</button>':"—";
+      return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(byId(state.clubs,s.club_id)?.name||"—")+(s.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(s.status)+'</td><td>'+safeDate(s.submitted_at||s.created_at)+'</td><td>'+(count?'<button class="button light small" data-action="view-evidence" data-match="'+s.match_id+'">Evidence ('+count+')</button>':"—")+'</td><td>'+reopen+'</td></tr>';
     });
     const canCreate=hasRole("club_manager")||isAdmin();
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Electronic team sheets</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission status, deadline flags and supporting evidence</p></div></div>'+(canCreate?'<button class="button primary small" data-action="new-team-sheet">＋ Prepare team sheet</button>':"")+'</div>'+table(["Fixture","Submitting club","Kick-off","Status","Submitted","Evidence"],rows,"No team sheets have been submitted.")+'</section>'+(canCreate&&!state.players.length?'<div style="margin-top:12px">'+empty("Player register is empty","An administrator must add official player records before team sheets can be completed.")+'</div>':"");
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Electronic team sheets</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission status, deadline flags and supporting evidence</p></div></div>'+(canCreate?'<button class="button primary small" data-action="new-team-sheet">＋ Prepare team sheet</button>':"")+'</div>'+table(["Fixture","Submitting club","Kick-off","Status","Submitted","Evidence","Controlled correction"],rows,"No team sheets have been submitted.")+'</section>'+(canCreate&&!state.players.length?'<div style="margin-top:12px">'+empty("Player register is empty","An administrator must add official player records before team sheets can be completed.")+'</div>':"");
   }
   function assignedMatches(role) {
     return state.matches.filter(m=>role==="referee"?m.referee_user_id===state.user.id:m.commissioner_user_id===state.user.id);
@@ -302,6 +303,14 @@
     await loadData();renderPage(state.page);toast("Suspension status updated.");
   }
 
+  function reopenTeamSheet(sheetId) {
+    if(!hasRole("super_admin")){toast("Only the SLFA Super Admin can reopen an approved team sheet.","error");return;}
+    const sheet=byId(state.team_sheets,sheetId);
+    if(!sheet||!["approved","locked"].includes(sheet.status)){toast("Only approved or locked team sheets can be reopened.","error");return;}
+    openModal("Reopen approved team sheet","This action is audited. Provide the reason for the correction before the sheet is unlocked.",modalForm("reopen-sheet-form",
+      '<input type="hidden" name="team_sheet_id" value="'+sheet.id+'"><div class="field full"><label>Amendment reason<textarea name="amendment_reason" maxlength="1000" minlength="5" required placeholder="State the reason and supporting reference for reopening this official record."></textarea></label></div>'));
+  }
+  
   function renderAudit() {
     const rows=state.audit_logs.map(a=>'<tr><td>'+safeDate(a.occurred_at)+'</td><td class="td-strong">'+esc(a.action)+'</td><td>'+esc(a.entity_table)+'</td><td>'+esc(a.entity_id||"—")+'</td><td>'+esc(a.actor_user_id||"System")+'</td></tr>');
     return '<section class="table-panel"><div class="table-head"><div><h3>Audit events</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Records are produced by database audit triggers on tracked entities</p></div></div>'+table(["Time (Freetown)","Action","Entity","Record ID","Actor UID"],rows,"No audit events are visible yet.")+'</section>';
@@ -615,6 +624,10 @@
     } else if(form.id==="player-form") {
       const {error}=await db.from("players").insert({club_id:data.club_id,full_name:data.full_name,registration_number:data.registration_number||null,date_of_birth:data.date_of_birth||null,shirt_number:num(data.shirt_number),position:data.position||null,is_active:true});if(error)throw error;
       toast("Player registered.");
+    } else if(form.id==="reopen-sheet-form") {
+      if(!hasRole("super_admin"))throw new Error("Only the SLFA Super Admin can reopen an approved team sheet.");
+      const {error}=await db.from("team_sheets").update({status:"returned_for_correction",amendment_reason:data.amendment_reason.trim(),locked_at:null}).eq("id",data.team_sheet_id);if(error)throw error;
+      toast("Team sheet reopened for controlled correction. The reason is included in the audit trail.");
     } else if(form.id==="suspension-form") {
       const {error}=await db.from("player_suspensions").insert({player_id:data.player_id,competition_id:data.competition_id,starts_on:data.starts_on,ends_on:data.ends_on||null,reason:data.reason,created_by:state.user.id});if(error)throw error;
       toast("Player suspension recorded and eligibility restriction activated.");
@@ -723,7 +736,7 @@
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match);if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match);if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
