@@ -416,6 +416,22 @@ function showMaintenanceScreen() {
       '<div class="field full"><label>GitHub fine-grained token<input name="GITHUB_DEPLOY_TOKEN" type="password" autocomplete="new-password" placeholder="github_pat_..."></label></div>'+
       '</div>'));
   }
+  async function generateBrowserPushKeys() {
+    if(!hasRole("developer"))throw new Error("Developer access required.");
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"generate-vapid",subject:"mailto:koromaalhajiabu0@gmail.com"}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||"VAPID keys could not be generated.");
+    await refreshProviderStatus();
+    toast("Browser push keys generated and stored securely. Users can now enable push on their devices.");
+  }
+  async function retryFailedNotifications() {
+    if(!hasRole("developer"))throw new Error("Developer access required.");
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"retry-failed"}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||"Failed notifications could not be retried.");
+    toast("Retry completed for "+Number(data.reset||0)+" failed notification(s).");
+    await loadData();renderPage("developer");
+  }
   function newNotificationPreferences() {
     const p=state.notification_preferences||{email_enabled:true,sms_enabled:false,push_enabled:false,phone_e164:""};
     openModal("Notification preferences","Email is enabled by default. SMS requires an international-format phone number. Browser push must be enabled separately on each device.",modalForm("notification-preferences-form",
@@ -563,7 +579,7 @@ function showMaintenanceScreen() {
           '<p class="fine-print">Code changes are committed to GitHub. This console can trigger deployment; database schema upgrades still require versioned migrations and post-deployment verification.</p>'+
         '</section>'+
       '</div>'+
-      '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h3>Notification provider connections</h3><p>Credentials are stored in encrypted Supabase Vault and are not displayed back in this console.</p></div><div class="table-actions"><button class="button light small" data-action="configure-providers">Configure providers</button><button class="button light small" data-action="test-notifications">Send test</button><button class="button primary small" data-action="dispatch-notifications">Dispatch queue</button></div></div>'+
+      '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h3>Notification provider connections</h3><p>Credentials are stored in encrypted Supabase Vault and are not displayed back in this console.</p></div><div class="table-actions"><button class="button light small" data-action="configure-providers">Configure providers</button><button class="button light small" data-action="generate-vapid">Generate push keys</button><button class="button light small" data-action="test-notifications">Send test</button><button class="button light small" data-action="retry-failed-notifications">Retry failed</button><button class="button primary small" data-action="dispatch-notifications">Dispatch queue</button></div></div>'+
         '<div class="provider-grid">'+
           '<div><strong>Email · Resend</strong><p>'+statusPill(p.email?"connected":"not configured")+'</p></div>'+
           '<div><strong>SMS · Twilio</strong><p>'+statusPill(p.sms?"connected":"not configured")+'</p></div>'+
@@ -854,6 +870,7 @@ function showMaintenanceScreen() {
     if(rowError) throw rowError;
   }
   async function submitForm(form) {
+    recordActivity("form_submitted",state.page,{form_id:form.id});
     const fd=new FormData(form);const data=Object.fromEntries(fd.entries());
     const num = v => v===""||v==null?null:Number(v);
     const dt = v => v ? new Date(v).toISOString() : null;
@@ -876,14 +893,14 @@ function showMaintenanceScreen() {
       if(!hasRole("developer"))throw new Error("Developer access required.");
       const names=["RESEND_API_KEY","RESEND_FROM_EMAIL","TWILIO_ACCOUNT_SID","TWILIO_AUTH_TOKEN","TWILIO_FROM_NUMBER","VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT","GITHUB_DEPLOY_TOKEN"];
       let saved=0;
-      for(const name of names){const value=String(data[name]||"").trim();if(!value)continue;const {error}=await db.rpc("store_slfa_notification_secret",{p_name:name,p_secret:value});if(error)throw error;saved+=1;}
+      for(const name of names){const value=String(data[name]||"").trim();if(!value)continue;const {data:result,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"store-secret",name,value}});if(error)throw error;if(!result?.ok)throw new Error(result?.error||"Provider setting could not be saved.");saved+=1;}
       if(!saved)throw new Error("Enter at least one provider value to save.");
       recordActivity("provider_credentials_updated","developer",{fields_saved:saved});
       await refreshProviderStatus();toast(saved+" provider value(s) saved in encrypted Vault storage.");
     } else if(form.id==="notification-preferences-form") {
       const smsEnabled=data.sms_enabled==="on",phone=String(data.phone_e164||"").trim()||null;
       if(smsEnabled&&!phone)throw new Error("Enter a mobile number in international format before enabling SMS.");
-      const {error}=await db.from("user_notification_preferences").upsert({user_id:state.user.id,email_enabled:data.email_enabled==="on",sms_enabled:smsEnabled,phone_e164:phone,push_enabled:data.push_enabled==="on"||Boolean(state.notification_preferences?.push_enabled),updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;
+      const {error}=await db.from("user_notification_preferences").upsert({user_id:state.user.id,email_enabled:data.email_enabled==="on",sms_enabled:smsEnabled,phone_e164:phone,push_enabled:data.push_enabled==="on",updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;
       recordActivity("notification_preferences_updated","notifications",{email_enabled:data.email_enabled==="on",sms_enabled:smsEnabled,push_enabled:data.push_enabled==="on"});
       toast("Notification preferences saved.");
     } else if(form.id==="competition-form") {
@@ -1006,14 +1023,16 @@ function showMaintenanceScreen() {
       }
       toast("Review decision recorded.");
     }
+    recordActivity("form_completed",state.page,{form_id:form.id});
     closeModal();
     if(isGlobalAdmin()||hasRole("developer"))await kickNotificationDispatcher();
     await loadData(); renderPage(state.page);
   }
-  async function signOut() { await db.auth.signOut(); state.user=null;state.memberships=[]; showAuth(); }
+  async function signOut() { recordActivity("session_signed_out","auth",{}); await db.auth.signOut(); state.user=null;state.memberships=[]; showAuth(); }
   async function boot(session) {
     if(!session?.user){state.user=null;showAuth();return;}
     state.user=session.user;
+    recordActivity("session_authenticated","auth",{email:session.user.email||null});
     try {
       const permitted=await loadData();
       if(!permitted) return;
@@ -1044,7 +1063,7 @@ function showMaintenanceScreen() {
     finally {btn.disabled=false;btn.textContent=mode==="signup"?"Create account":"Sign in";}
   });
   $("#signout-button").addEventListener("click",signOut);
-  $("#refresh-button").addEventListener("click",async()=>{try{await loadData();toast("Workspace refreshed.");}catch(e){toast(errorMessage(e),"error");}});
+  $("#refresh-button").addEventListener("click",async()=>{recordActivity("workspace_refresh",state.page,{});try{await loadData();toast("Workspace refreshed.");}catch(e){toast(errorMessage(e),"error");}});
   $("#pending-refresh").addEventListener("click",async()=>{try{await loadData();}catch(e){toast(errorMessage(e),"error");}});
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $("#main-nav").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b){renderPage(b.dataset.page);$("#sidebar").classList.remove("open");}});
@@ -1052,7 +1071,8 @@ function showMaintenanceScreen() {
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table);if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
+    if(state.user?.id)recordActivity("ui_action",state.page,{action:a,page_target:b.dataset.page||null,record_id:b.dataset.id||null,match_id:b.dataset.match||null});
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table);if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
