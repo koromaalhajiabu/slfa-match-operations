@@ -300,24 +300,25 @@ async function handleRequest(req: Request) {
       if (!caller?.developer) return json({ error: "Developer access required." }, 403);
       const { data: failed, error: readError } = await admin
         .from("notification_outbox")
-        .select("id")
+        .select("id,email_status,sms_status,push_status")
         .eq("overall_status", "failed")
         .limit(100);
       if (readError) throw new Error("Failed notifications could not be loaded.");
-      if (failed?.length) {
-        const ids = failed.map((row: {id:string}) => row.id);
+      let reset = 0;
+      for (const row of failed ?? []) {
         const { error: resetError } = await admin.from("notification_outbox").update({
           overall_status: "pending",
-          email_status: "pending",
-          sms_status: "pending",
-          push_status: "pending",
+          email_status: row.email_status === "failed" ? "pending" : row.email_status,
+          sms_status: row.sms_status === "failed" ? "pending" : row.sms_status,
+          push_status: row.push_status === "failed" ? "pending" : row.push_status,
           last_error: null,
           dispatched_at: null,
-        }).in("id", ids);
+        }).eq("id", row.id);
         if (resetError) throw new Error("Failed notifications could not be re-queued.");
+        reset += 1;
       }
       const secrets = await getSecrets();
-      return json({ ok: true, reset: failed?.length ?? 0, ...(await dispatchPending(secrets)) });
+      return json({ ok: true, reset, ...(await dispatchPending(secrets)) });
     }
 
     if (action === "deploy") {
