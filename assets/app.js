@@ -120,10 +120,10 @@
   };
   function renderPage(page) {
     if (!pageMeta[page]) page="dashboard";
+    if (page === "access" && !hasRole("super_admin")) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
     const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,audit:renderAudit,access:renderAccess};
-    if (page === "access" && !hasRole("super_admin")) page = "dashboard";
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
   }
@@ -221,9 +221,10 @@
     const rows=state.access_requests.map(r=>{
       const memberships=state.all_memberships.filter(m=>m.user_id===r.user_id);
       const active=memberships.filter(m=>m.is_active);
-      const roleText=active.length?active.map(m=>esc(roleNamesFor(m.role))+(m.competition_id?" · scoped":"")+(m.club_id?" · club":"")).join("<br>"):"No active role";
+      const roleText=active.length?active.map(m=>esc(roleNamesFor(m.role))+(m.competition_id?" · "+esc(byId(state.competitions,m.competition_id)?.name||"competition"):"")+(m.club_id?" · "+esc(byId(state.clubs,m.club_id)?.name||"club"):"")).join("<br>"):"No active role";
       const actions='<button class="button primary small" data-action="assign-role" data-user="'+esc(r.user_id)+'">Assign / change role</button>'+
-        active.map(m=>'<button class="button danger small" data-action="disable-membership" data-membership="'+esc(m.id)+'">Disable '+esc(roleNamesFor(m.role))+'</button>').join(" ");
+        active.map(m=>'<button class="button danger small" data-action="disable-membership" data-membership="'+esc(m.id)+'">Disable '+esc(roleNamesFor(m.role))+'</button>').join(" ")+
+        (r.status==="pending"&&!active.length?'<button class="button danger small" data-action="reject-access" data-user="'+esc(r.user_id)+'">Reject request</button>':"");
       return '<tr><td class="td-strong">'+esc(r.display_name||r.email)+'</td><td>'+esc(r.email)+'</td><td><code class="account-id">'+esc(r.user_id)+'</code></td><td>'+statusPill(r.status)+'</td><td>'+roleText+'</td><td><div class="access-actions">'+actions+'</div></td></tr>';
     });
     return '<section class="section-stack"><div class="panel"><div class="panel-head"><div><h3>Operational access control</h3><p>Approve registered accounts, assign competition-scoped or club-scoped roles, and disable access when duties end.</p></div></div><p class="muted">Only existing registered users appear below. The developer role is intentionally not available here. Technical ownership is maintained through repository and Supabase project permissions.</p></div><section class="table-panel"><div class="table-head"><div><h3>Registered accounts</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+state.access_requests.length+' account requests</p></div></div>'+table(["Name","Email","Account UID","Request","Active role(s)","Actions"],rows,"No registered user accounts are awaiting or have received access.")+'</section><section class="panel"><div class="panel-head"><div><h3>Role boundaries</h3><p>Grant the least privilege required for each person’s work.</p></div></div><div class="role-guide"><p><strong>SLFA Administrator:</strong> broader operational administration; cannot manage membership roles or developer ownership.</p><p><strong>Competition Administrator:</strong> scoped to assigned competition records and reports.</p><p><strong>Club Manager:</strong> scoped to their registered club, players and electronic team sheets.</p><p><strong>Referee / Match Commissioner:</strong> only assigned match reporting workflows.</p><p><strong>Read-only Auditor:</strong> inspection access, without operational write permissions.</p></div></section></section>';
@@ -240,6 +241,15 @@
       '<div class="field"><label>Club scope<select name="club_id"><option value="">Not applicable</option>'+options(state.clubs)+'</select></label></div>'+
       '<div class="field full"><small>Competition Administrators must have a competition. Club Managers must have a club. Global Super Admin and SLFA Administrator roles cannot be scoped. Assigning a role approves the account request.</small></div></div>';
     openModal("Assign operational access","Select the minimum role and scope that this registered account requires.",modalForm("membership-form",body,"Save access"));
+  }
+  async function rejectAccessRequest(userId) {
+    if (!hasRole("super_admin")) { toast("Only the Super Admin can reject access requests.","error"); return; }
+    const request=state.access_requests.find(r=>r.user_id===userId);
+    if (!request) { toast("Access request not found. Refresh and try again.","error"); return; }
+    if (!window.confirm("Reject the pending access request for "+request.email+"? This will not delete the account.")) return;
+    const {error}=await db.rpc("reject_slfa_access_request",{p_user_id:userId,p_admin_notes:"Rejected by the SLFA Super Admin."});
+    if (error) throw error;
+    await loadData(); renderPage("access"); toast("Access request rejected.");
   }
   async function disableMembership(membershipId) {
     if (!hasRole("super_admin")) { toast("Only the Super Admin can disable roles.","error"); return; }
@@ -576,7 +586,7 @@
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
