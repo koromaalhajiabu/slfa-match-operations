@@ -231,7 +231,7 @@
       const n=x.match?matchNames(x.match):{},label=x.type==="team_sheet"?"Team sheet":x.type==="referee"?"Referee report":x.type==="commissioner"?"Commissioner report":"Incident";
       const current=x.type==="incident"?x.record.disciplinary_status:x.record.status;
       const count=state.report_attachments.filter(a=>a.match_id===x.record.match_id).length;
-      const canReview=isAdmin()&&((x.type==="incident"&&["open","under_review","referred"].includes(current))||(x.type!=="incident"&&current==="submitted"));
+      const canReview=isAdmin()&&((x.type==="incident"&&["open","under_review","referred"].includes(current))||(x.type!=="incident"&&["submitted","under_review"].includes(current)));
       return '<tr><td class="td-strong">'+label+(x.record.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(x.record.created_at)+'</td><td>'+statusPill(current)+'</td><td>'+(count?'<button class="button light small" data-action="view-evidence" data-match="'+x.record.match_id+'">Evidence ('+count+')</button>':"—")+(canReview?' <button class="button light small" data-action="review-record" data-type="'+x.type+'" data-id="'+x.record.id+'" data-match="'+x.record.match_id+'">Review</button>':"")+'</td></tr>';
     });
     return '<section class="table-panel"><div class="table-head"><div><h3>Submission review</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Decision history is recorded separately for traceability.</p></div></div>'+table(["Record type","Fixture","Created","Current status","Evidence / action"],rows,"No reports, team sheets or incidents are awaiting review.")+'</section>';
@@ -240,7 +240,7 @@
   function getComplianceAlerts() {
     const now=Date.now(),horizon=24*60*60*1000,alerts=[];
     const submittedSheets=new Set(state.team_sheets.filter(s=>["submitted","approved","locked"].includes(s.status)).map(s=>s.match_id+"|"+s.club_id));
-    for(const m of state.matches.filter(x=>!["cancelled","completed","abandoned"].includes(x.status))) {
+    for(const m of state.matches.filter(x=>!["cancelled","abandoned"].includes(x.status))) {
       const c=byId(state.competitions,m.competition_id);
       for(const clubId of [m.home_club_id,m.away_club_id]) if(!submittedSheets.has(m.id+"|"+clubId)) {
         const deadline=new Date(new Date(m.kickoff_at).getTime()-Number(c?.team_sheet_deadline_minutes??60)*60000);
@@ -263,7 +263,7 @@
   function renderCompliance() {
     const alerts=getComplianceAlerts(),overdue=alerts.filter(x=>x.overdue).length;
     const openIncidents=state.match_incidents.filter(x=>["open","under_review","referred"].includes(x.disciplinary_status)).length;
-    const pending=[...state.referee_reports,...state.match_commissioner_reports,...state.team_sheets].filter(x=>x.status==="submitted").length;
+    const pending=[...state.referee_reports,...state.match_commissioner_reports,...state.team_sheets].filter(x=>["submitted","under_review"].includes(x.status)).length;
     const rows=alerts.map(x=>{const n=matchNames(x.match);return '<tr><td>'+statusPill(x.overdue?"overdue":"due soon")+'</td><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(x.type)+'</td><td>'+esc(x.reason)+'</td><td>'+safeDate(x.deadline.toISOString())+'</td></tr>';});
     return '<div class="stats-grid">'+card("Overdue items",overdue,"Submissions beyond configured deadlines","!")+card("Due in next 24 hours",alerts.filter(x=>!x.overdue).length,"Missing submissions approaching deadline","◷")+card("Open incidents",openIncidents,"Disciplinary / operational follow-up required","⚑")+card("Awaiting review",pending,"Submitted match records","✓")+'</div>'+
       '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Compliance alert register</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Calculated from competition deadlines and records visible to your role.</p></div></div><button class="button primary small" data-action="export-compliance">Export CSV</button></div>'+
@@ -570,7 +570,7 @@
     const types={team_sheet:"Team sheet",referee:"Referee report",commissioner:"Commissioner report",incident:"Match incident"};
     openModal("Review "+types[type],"Record an administrative review decision for this match submission.",modalForm("review-form",
       '<input type="hidden" name="report_type" value="'+type+'"><input type="hidden" name="report_id" value="'+id+'"><input type="hidden" name="match_id" value="'+matchId+'">'+
-      '<div class="form-grid"><div class="field full"><label>Decision<select name="decision" required><option value="accepted">Accept</option><option value="returned">Return for correction</option><option value="referred">Refer for further action</option><option value="rejected">Reject</option></select></label></div>'+
+      '<div class="form-grid"><div class="field full"><label>Decision<select name="decision" required><option value="in_review">Mark under review</option><option value="accepted">Approve / accept</option><option value="returned">Return for correction</option><option value="referred">Refer for further action</option><option value="rejected">Reject</option></select></label></div>'+
       '<div class="field full"><label>Review comments<textarea name="comments" maxlength="3000" placeholder="Explain the decision and any required action…"></textarea></label></div></div>'));
   }
   async function saveAttachment(matchId,reportType,file,scope=null) {
@@ -673,16 +673,16 @@
     } else if(form.id==="review-form") {
       const {error}=await db.from("report_reviews").insert({match_id:data.match_id,report_type:data.report_type,report_id:data.report_id,reviewed_by:state.user.id,decision:data.decision,comments:data.comments||null});if(error)throw error;
       if(data.report_type==="team_sheet") {
-        const statusMap={accepted:"approved",returned:"returned_for_correction",referred:"referred",rejected:"rejected"};
+        const statusMap={in_review:"under_review",accepted:"approved",returned:"returned_for_correction",referred:"referred",rejected:"rejected"};
         const {error:upErr}=await db.from("team_sheets").update({status:statusMap[data.decision]}).eq("id",data.report_id);if(upErr)throw upErr;
       } else if(data.report_type==="incident") {
-        const statusMap={accepted:"resolved",returned:"under_review",referred:"referred",rejected:"dismissed"};
+        const statusMap={in_review:"under_review",accepted:"resolved",returned:"under_review",referred:"referred",rejected:"dismissed"};
         const {error:upErr}=await db.from("match_incidents").update({disciplinary_status:statusMap[data.decision]}).eq("id",data.report_id);if(upErr)throw upErr;
       } else if(isAdmin()) {
         const table=data.report_type==="referee"?"referee_reports":"match_commissioner_reports";
         const reportRows=data.report_type==="referee"?state.referee_reports:state.match_commissioner_reports;
         const report=reportRows.find(r=>r.id===data.report_id);
-        const statusMap={accepted:"reviewed",returned:"returned",referred:"referred",rejected:"rejected"};
+        const statusMap={in_review:"under_review",accepted:"reviewed",returned:"returned",referred:"referred",rejected:"rejected"};
         const newStatus=statusMap[data.decision];
         const {error:upErr}=await db.from(table).update({status:newStatus,reviewed_by:state.user.id,reviewed_at:new Date().toISOString()}).eq("id",data.report_id);if(upErr)throw upErr;
         if(data.report_type==="referee"&&data.decision==="accepted"&&report) {
@@ -736,7 +736,7 @@
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match);if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
