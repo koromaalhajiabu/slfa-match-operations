@@ -54,9 +54,19 @@ on conflict on constraint user_memberships_unique_scope
 do update set
   display_name = excluded.display_name,
   is_active = true;
+
+update public.access_requests ar
+set status = 'approved',
+    reviewed_by = u.id,
+    reviewed_at = now(),
+    assigned_role = 'super_admin'
+from auth.users u
+where ar.user_id = u.id
+  and lower(u.email) = lower('YOUR_REGISTERED_EMAIL');
 ```
 
-5. Confirm the query reports one row inserted or updated. Sign out of the application and sign in again. The **Access management** section should appear in the left menu.
+5. Confirm the first statement inserted or updated one membership and the second updated the matching access request. If neither statement affects a row, confirm that you registered and verified the exact email.
+6. Sign out of the application and sign in again. The **Access management** section should appear in the left menu.
 
 This is a one-time owner-controlled bootstrap. Thereafter, the Super Admin uses **Access management** in the application to grant operational roles. Never give routine operators the Supabase project owner account.
 
