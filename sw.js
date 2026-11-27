@@ -9,8 +9,6 @@ self.addEventListener("push", event => {
     data: { url: payload.url || "./" },
     tag: payload.tag || "slfa-match-operations",
     renotify: true,
-    icon: "./assets/slfa-notification-icon.png",
-    badge: "./assets/slfa-notification-icon.png"
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
