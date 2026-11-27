@@ -234,7 +234,7 @@
       field("Match number","match_number","text",'placeholder="Optional official match number"')+
       field("Kick-off date and time","kickoff_at","datetime-local","required")+
       field("Assigned referee User UID","referee_user_id","text",'placeholder="Auth UUID — optional"')+
-      field("Assigned commissioner User UID","commissioner_user_id","text",'placeholder="Auth UUID — optional"')+'</div><p class="muted" style="font-size:10px;margin:12px 0 0">Create the officials' user memberships separately before assigning their IDs. RLS checks the official assignment when a report is submitted.</p>'));
+      field("Assigned commissioner User UID","commissioner_user_id","text",'placeholder="Auth UUID — optional"')+'</div><p class="muted" style="font-size:10px;margin:12px 0 0">Create the official user memberships separately before assigning their IDs. RLS checks the official assignment when a report is submitted.</p>'));
   }
   function newVenue() {
     openModal("Register venue","Add a venue under the correct competition.",modalForm("venue-form",
