@@ -9,7 +9,7 @@
   const db = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
-  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[] };
+  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, audit_offset:0, activity_offset:0 };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
     ["dashboard","▦","Overview",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
@@ -23,6 +23,7 @@
     ["incidents","⚑","Incidents",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
     ["review","✓","Review centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
     ["compliance","◈","Matchday compliance",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
+    ["notifications","♧","Notifications",["developer","super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["audit","⌁","Audit trail",["super_admin","slfa_admin","read_only_auditor"]],
     ["access","⚙","Access management",["super_admin"]],
     ["developer","◆","Developer console",["developer"]]
@@ -80,13 +81,30 @@
     state.memberships = members || [];
     if (!state.memberships.length) { accessPending(); return false; }
     state.activeMembership = state.memberships[0];
-    if (hasRole("developer")) {
-      state.access_requests = []; state.all_memberships = [];
-      state.competitions = []; state.clubs = []; state.venues = []; state.matches = []; state.players = [];
-      state.team_sheets = []; state.team_sheet_players = []; state.referee_reports = []; state.match_commissioner_reports = [];
-      state.match_incidents = []; state.report_reviews = []; state.report_attachments = []; state.player_suspensions = []; state.audit_logs = []; state.match_officials = [];
-      showAppShell(); renderNav(); renderPage("developer"); return true;
+
+    const {data:control,error:controlError}=await db.from("system_controls").select("*").eq("id",1).single();
+    if(controlError)throw controlError;
+    state.system_control=control;
+
+    if(!hasRole("developer")&&control.operating_state==="suspended"){
+      showMaintenanceScreen();
+      return true;
     }
+
+    if (hasRole("developer")) {
+      const tables=["access_requests","user_memberships","competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials","system_releases","system_control_events","system_activity_logs","notification_outbox","user_notification_preferences"];
+      const order={access_requests:"requested_at",user_memberships:"created_at",competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at",system_releases:"created_at",system_control_events:"occurred_at",system_activity_logs:"occurred_at",notification_outbox:"created_at",user_notification_preferences:"updated_at"};
+      const loaded=await Promise.all(tables.map(async t=>[t,await runQuery(t,"*",order[t])]));
+      loaded.forEach(([t,rows])=>{if(t==="user_memberships")state.all_memberships=rows;else if(t==="user_notification_preferences")state.notification_preferences=rows.find(x=>x.user_id===state.user.id)||null;else state[t]=rows;});
+      state.audit_offset=state.audit_logs.length;
+      state.activity_offset=state.system_activity_logs.length;
+      state.activity_logs=state.system_activity_logs||[];
+      state.notification_outbox=state.notification_outbox||[];
+      showAppShell();renderNav();renderPage("developer");
+      refreshProviderStatus();
+      return true;
+    }
+
     if (hasRole("super_admin")) {
       const [requestsResult,membersResult] = await Promise.all([
         db.from("access_requests").select("*").order("requested_at",{ascending:false}).limit(600),
@@ -100,13 +118,50 @@
       state.access_requests = [];
       state.all_memberships = [];
     }
-    const tables = ["competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials"];
-    const order = {competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at"};
+    const tables = ["competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials","notification_outbox","user_notification_preferences"];
+    const order = {competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at",notification_outbox:"created_at",user_notification_preferences:"updated_at"};
     const loaded = await Promise.all(tables.map(async t => [t,await runQuery(t,"*",order[t])]));
-    loaded.forEach(([t,rows]) => state[t]=rows);
+    loaded.forEach(([t,rows])=>{if(t==="user_notification_preferences")state.notification_preferences=rows.find(x=>x.user_id===state.user.id)||null;else if(t==="notification_outbox")state.notification_outbox=rows;else state[t]=rows;});
     state.matches.sort((a,b)=>new Date(a.kickoff_at)-new Date(b.kickoff_at));
-    showAppShell(); renderNav(); renderPage(state.page); return true;
+    showAppShell();renderNav();renderPage(state.page);
+    if(isGlobalAdmin())kickNotificationDispatcher();
+    return true;
   }
+function showMaintenanceScreen() {
+    $("#boot").hidden=true;$("#auth-screen").hidden=true;$("#app-shell").hidden=true;
+    const screen=$("#maintenance-screen");
+    if(screen){screen.hidden=false;screen.querySelector("[data-maintenance-title]").textContent="System temporarily suspended";screen.querySelector("[data-maintenance-message]").textContent=state.system_control?.maintenance_message||"SLFA Match Operations is temporarily unavailable while the technical maintainer performs maintenance.";}
+  }
+  function applySystemMode() {
+    const banner=$("#system-banner");
+    if(!banner)return;
+    const mode=state.system_control?.operating_state||"active";
+    if(mode==="frozen"&&!hasRole("developer")){
+      banner.hidden=false;banner.textContent="READ-ONLY MODE — "+(state.system_control?.maintenance_message||"The system is frozen. Viewing is available; submissions and changes are temporarily disabled.");
+      $("#page-content [data-action]").forEach(button=>{if(!["view-evidence","export-compliance"].includes(button.dataset.action)){button.disabled=true;button.title="System frozen by the technical maintainer."; }});
+    } else if(mode==="frozen"&&hasRole("developer")){
+      banner.hidden=false;banner.textContent="SYSTEM FROZEN — operational users are read-only. Developer maintenance remains available.";
+    } else {
+      banner.hidden=true;banner.textContent="";
+    }
+  }
+  function recordActivity(eventType,page,details={}) {
+    if(!state.user?.id)return;
+    db.from("system_activity_logs").insert({user_id:state.user.id,event_type:eventType,page:page||null,details}).then(({error})=>{if(error)console.warn("Activity log",error.message);});
+  }
+  async function refreshProviderStatus() {
+    if(!hasRole("developer"))return;
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"status"}});
+    if(!error&&data)state.provider_status=data;
+    if(state.page==="developer")renderPage("developer");
+  }
+  async function kickNotificationDispatcher() {
+    if(!isGlobalAdmin()&&!hasRole("developer"))return;
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"dispatch"}});
+    if(error)console.warn("Notification dispatcher",error.message);
+    return data;
+  }
+
   function renderNav() {
     const roles = state.memberships.map(m=>m.role);
     $("#main-nav").innerHTML = navItems.filter(([key,icon,label,allowed])=>allowed.some(r=>roles.includes(r))).map(([key,icon,label]) =>
@@ -125,6 +180,7 @@
     incidents:["DISCIPLINARY RECORDS","Match incidents","Log cards, misconduct, injury and match-day incidents."],
     review:["ADMINISTRATION","Report review centre","Record review decisions, evidence and controlled report outcomes."],
     compliance:["MATCHDAY CONTROL","Matchday compliance","Monitor deadlines, missing submissions, outstanding incidents and supporting evidence."],
+    notifications:["COMMUNICATIONS","Notifications","Delivery history, email, SMS and browser notification preferences."],
     audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."],
     access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."],
     developer:["TECHNICAL CONTROL","Developer maintenance","Technical maintenance links and release controls for the Koroma Leone Tech maintainer."]
@@ -136,9 +192,11 @@
     if (page === "access" && !hasRole("super_admin")) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
+    const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
+    applySystemMode();
+    recordActivity("page_view",page,{role:roleNames().join(",")});
   }
   function card(title,value,foot,icon) {
     return '<div class="stat-card"><div class="stat-top"><span>'+title+'</span><span class="stat-icon">'+icon+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>';
