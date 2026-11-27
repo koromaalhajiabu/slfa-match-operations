@@ -222,7 +222,7 @@
   function newClub() {
     openModal("Register club","Add a club under an existing competition.",modalForm("club-form",
       '<div class="form-grid"><div class="field full"><label>Competition<select name="competition_id" required><option value="">Select competition</option>'+options(state.competitions)+'</select></label></div>'+
-      field("Club name","name","text",'required maxlength="150"')+field("Short name","short_name","text",'maxlength="25" placeholder="Optional")+
+      field("Club name","name","text",'required maxlength="150"')+field("Short name","short_name","text",'maxlength="25" placeholder="Optional"')+
       field("Contact email","contact_email","email",'placeholder="Optional")+'</div>'));
   }
   function newMatch() {
