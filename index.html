@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101c2d">
+  <meta name="description" content="SLFA Match Operations — electronic team sheets, match officials and match reporting.">
+  <title>SLFA Match Operations</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <div id="boot" class="boot-screen"><div class="boot-mark">SLFA</div><p>Loading Match Operations…</p></div>
+  <div id="auth-screen" class="auth-screen" hidden>
+    <div class="auth-brand"><div class="brand-mark">SLFA</div><div><strong>Match Operations</strong><span>Electronic match administration</span></div></div>
+    <div class="auth-layout">
+      <section class="auth-intro">
+        <p class="eyebrow">OFFICIAL WORKSPACE</p>
+        <h1>One match.<br><em>One verified record.</em></h1>
+        <p>Secure workflows for electronic team sheets, referee match reports and match commissioner reports.</p>
+        <div class="auth-points"><span>Competition administration</span><span>Assigned official reporting</span><span>Traceable review history</span></div>
+      </section>
+      <section class="auth-card">
+        <p class="eyebrow" id="auth-mode-label">SECURE SIGN IN</p>
+        <h2 id="auth-title">Welcome back</h2>
+        <p class="muted" id="auth-description">Use your approved account to access assigned match operations.</p>
+        <form id="auth-form">
+          <label>Email address<input type="email" name="email" autocomplete="email" required placeholder="name@example.com"></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+          <button class="button primary full" type="submit" id="auth-submit">Sign in</button>
+        </form>
+        <p class="auth-switch"><span id="auth-switch-copy">Need an account?</span> <button class="text-button" id="auth-switch" type="button">Create account</button></p>
+        <p class="fine-print">Creating an account does not grant an SLFA role. A project administrator must approve and assign your membership.</p>
+        <div id="auth-message" class="inline-message" role="status" hidden></div>
+      </section>
+    </div>
+    <footer>Independent SLFA Match Operations workspace · Powered by Koroma Leone Tech</footer>
+  </div>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand"><div class="brand-mark small">SLFA</div><div><strong>Match Operations</strong><span>OFFICIAL WORKSPACE</span></div></div>
+      <div class="side-caption">WORKSPACE</div>
+      <nav id="main-nav" class="main-nav" aria-label="Main navigation"></nav>
+      <div class="sidebar-bottom">
+        <div class="security-note"><span class="status-dot"></span><div><strong>Secure session</strong><small>Access controlled by role</small></div></div>
+        <div class="product-credit">A Koroma Leone Tech system</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Open menu">☰</button>
+        <div class="topbar-context"><span class="topbar-kicker">SIERRA LEONE FOOTBALL ASSOCIATION</span><strong id="topbar-title">Match Operations</strong></div>
+        <div class="topbar-actions">
+          <span class="live-indicator"><i></i> Connected</span>
+          <button class="button light small" id="refresh-button" type="button">↻ Refresh</button>
+          <div class="user-chip"><span class="avatar" id="user-avatar">U</span><span><strong id="user-label">User</strong><small id="role-label">Member</small></span></div>
+          <button class="icon-button" id="signout-button" title="Sign out" aria-label="Sign out">↪</button>
+        </div>
+      </header>
+
+      <section id="pending-access" class="pending-access" hidden>
+        <div class="pending-icon">!</div><p class="eyebrow">ACCESS PENDING</p>
+        <h1>Your account is registered.</h1>
+        <p>No active SLFA role has been assigned to this account. Contact the system administrator and provide your account email. Access will appear here after your membership is approved.</p>
+        <button class="button light" id="pending-refresh" type="button">Check access again</button>
+      </section>
+
+      <section id="workspace" class="workspace" hidden>
+        <div class="page-heading">
+          <div><p class="eyebrow" id="page-eyebrow">MATCH OPERATIONS</p><h1 id="page-title">Overview</h1><p id="page-description" class="muted">Operational status across your permitted competitions.</p></div>
+          <div class="page-heading-side"><span class="date-label" id="today-label"></span><span class="role-pill" id="active-role-pill"></span></div>
+        </div>
+        <div id="page-content"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="app-modal" class="app-modal"><div id="modal-content"></div></dialog>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
