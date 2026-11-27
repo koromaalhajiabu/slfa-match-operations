@@ -10,7 +10,7 @@
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
   const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], audit_logs:[], match_officials:[] };
-  const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor" };
+  const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
     ["dashboard","▦","Overview",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["matches","⚽","Matches",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
@@ -23,7 +23,8 @@
     ["incidents","⚑","Incidents",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
     ["review","✓","Review centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
     ["audit","⌁","Audit trail",["super_admin","slfa_admin","read_only_auditor"]],
-    ["access","⚙","Access management",["super_admin"]]
+    ["access","⚙","Access management",["super_admin"]],
+    ["developer","◆","Developer console",["developer"]]
   ];
   const adminRoles = ["super_admin","slfa_admin","competition_admin"];
   const globalAdmins = ["super_admin","slfa_admin"];
@@ -78,6 +79,13 @@
     state.memberships = members || [];
     if (!state.memberships.length) { accessPending(); return false; }
     state.activeMembership = state.memberships[0];
+    if (hasRole("developer")) {
+      state.access_requests = []; state.all_memberships = [];
+      state.competitions = []; state.clubs = []; state.venues = []; state.matches = []; state.players = [];
+      state.team_sheets = []; state.team_sheet_players = []; state.referee_reports = []; state.match_commissioner_reports = [];
+      state.match_incidents = []; state.report_reviews = []; state.audit_logs = []; state.match_officials = [];
+      showAppShell(); renderNav(); renderPage("developer"); return true;
+    }
     if (hasRole("super_admin")) {
       const [requestsResult,membersResult] = await Promise.all([
         db.from("access_requests").select("*").order("requested_at",{ascending:false}).limit(600),
@@ -116,14 +124,17 @@
     incidents:["DISCIPLINARY RECORDS","Match incidents","Log cards, misconduct, injury and match-day incidents."],
     review:["ADMINISTRATION","Report review centre","Record review decisions and return reports for correction."],
     audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."],
-    access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."]
+    access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."],
+    developer:["TECHNICAL CONTROL","Developer maintenance","Technical maintenance links and release controls for the Koroma Leone Tech maintainer."]
   };
   function renderPage(page) {
+    if (hasRole("developer")) page="developer";
+    else if (page === "developer") page="dashboard";
     if (!pageMeta[page]) page="dashboard";
     if (page === "access" && !hasRole("super_admin")) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,audit:renderAudit,access:renderAccess};
+    const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
   }
@@ -215,6 +226,35 @@
   function renderAudit() {
     const rows=state.audit_logs.map(a=>'<tr><td>'+safeDate(a.occurred_at)+'</td><td class="td-strong">'+esc(a.action)+'</td><td>'+esc(a.entity_table)+'</td><td>'+esc(a.entity_id||"—")+'</td><td>'+esc(a.actor_user_id||"System")+'</td></tr>');
     return '<section class="table-panel"><div class="table-head"><div><h3>Audit events</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Records are produced by database audit triggers on tracked entities</p></div></div>'+table(["Time (Freetown)","Action","Entity","Record ID","Actor UID"],rows,"No audit events are visible yet.")+'</section>';
+  }
+  function renderDeveloper() {
+    if (!hasRole("developer")) return empty("Restricted area","This workspace is reserved for the Koroma Leone Tech developer account.");
+    return '<div class="stats-grid">'+
+      card("Developer identity","Active","Technical maintainer role · separate from SLFA operational administration","◆")+
+      card("Production project","SLFA Match Operations","Supabase project reference: ecjserfriprkmzediqtx","▣")+
+      card("Source repository","GitHub Pages","Source code and deployment workflow","⌘")+
+      card("Operational data","Restricted","Developer role does not grant match, player, team-sheet or report access","🔒")+
+      '</div>'+
+      '<div class="dashboard-grid">'+
+        '<section class="panel"><div class="panel-head"><div><h3>Technical consoles</h3><p>Use these external consoles for system upgrades and maintenance.</p></div></div>'+
+          '<div class="quick-grid">'+
+            '<a class="quick-card" href="https://github.com/koromaalhajiabu/slfa-match-operations" target="_blank" rel="noopener noreferrer"><span>⌘</span><strong>GitHub repository</strong><small>Source code, migrations and release history</small></a>'+
+            '<a class="quick-card" href="https://github.com/koromaalhajiabu/slfa-match-operations/actions" target="_blank" rel="noopener noreferrer"><span>↻</span><strong>Deployment workflow</strong><small>Build and GitHub Pages deployment checks</small></a>'+
+            '<a class="quick-card" href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx" target="_blank" rel="noopener noreferrer"><span>▣</span><strong>Supabase project</strong><small>Database, Auth, Storage, logs and security advisors</small></a>'+
+            '<a class="quick-card" href="https://koromaalhajiabu.github.io/slfa-match-operations/" target="_blank" rel="noopener noreferrer"><span>↗</span><strong>Production application</strong><small>Open the deployed match operations workspace</small></a>'+
+          '</div></section>'+
+        '<section class="panel"><div class="panel-head"><div><h3>Production maintenance discipline</h3><p>Use a controlled release process for each upgrade.</p></div></div>'+
+          '<div class="role-guide">'+
+            '<p><strong>1. Source control:</strong> make changes in a branch, review the diff and preserve the last working release.</p>'+
+            '<p><strong>2. Database changes:</strong> create a versioned SQL migration, verify Row Level Security and run Supabase security and performance advisors.</p>'+
+            '<p><strong>3. Validation:</strong> test authentication, competition scoping, club scoping, team sheets, referee reports and commissioner reports before release.</p>'+
+            '<p><strong>4. Deployment:</strong> deploy through the repository GitHub Actions workflow and verify the live application after deployment.</p>'+
+            '<p><strong>5. Recovery:</strong> maintain backups and a documented rollback path before applying production schema changes.</p>'+
+          '</div></section>'+
+      '</div>'+
+      '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h3>Access separation</h3><p>This application identity is not the same as Supabase Dashboard or GitHub ownership.</p></div></div>'+
+        '<p class="muted">The Developer role is not offered in SLFA Access Management, cannot be granted by the SLFA Super Admin, and receives no application-data permissions. Technical changes still require your own authorised Supabase and GitHub accounts. Do not put service-role keys, database passwords or access tokens into this application.</p>'+
+      '</section>';
   }
   function renderAccess() {
     if (!hasRole("super_admin")) return empty("Restricted area","Only the SLFA Super Admin can manage account access.");
