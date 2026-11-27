@@ -496,6 +496,28 @@ function showMaintenanceScreen() {
     const m=state.all_memberships.find(x=>x.user_id===id);
     return m?.display_name||id.slice(0,8)+"…";
   }
+
+  function inspectOperation(index) {
+    if(!hasRole("developer"))return;
+    const rows=[
+      ...(state.audit_logs||[]).map(x=>({kind:"Database change",at:x.occurred_at,actor:x.actor_user_id,action:x.action,entity:x.entity_table,id:x.entity_id,details:{before:x.old_data,after:x.new_data}})),
+      ...(state.activity_logs||[]).map(x=>({kind:"Application activity",at:x.occurred_at,actor:x.user_id,action:x.event_type,entity:x.page||"Application",id:x.id,details:x.details}))
+    ].sort((a,b)=>new Date(b.at)-new Date(a.at));
+    const item=rows[Number(index)];if(!item)return;
+    openModal("Operation details",item.kind+" · "+safeDate(item.at),
+      '<pre class="developer-json">'+esc(JSON.stringify({...item,actor_name:developerActorName(item.actor)},null,2))+'</pre>'+
+      '<div class="form-actions"><button class="button light" type="button" data-action="close-modal">Close</button></div>');
+  }
+  async function markReleaseDeployed(id) {
+    if(!hasRole("developer"))throw new Error("Developer access required.");
+    const release=byId(state.system_releases,id);if(!release)throw new Error("Release record not found.");
+    const {error:clearError}=await db.from("system_releases").update({is_current:false}).eq("is_current",true);if(clearError)throw clearError;
+    const {error:releaseError}=await db.from("system_releases").update({is_current:true,release_status:"deployed",deployed_by:state.user.id}).eq("id",id);if(releaseError)throw releaseError;
+    const {error:controlError}=await db.from("system_controls").update({current_version:release.version,updated_by:state.user.id,updated_at:new Date().toISOString()}).eq("id",1);if(controlError)throw controlError;
+    recordActivity("release_marked_deployed","developer",{version:release.version,release_id:id});
+    await loadData();renderPage("developer");toast("Current system version updated to "+release.version+".");
+  }
+
   function renderNotifications() {
     const p=state.notification_preferences||{email_enabled:true,sms_enabled:false,push_enabled:false,phone_e164:""};
     const rows=(state.notification_outbox||[]).map(n=>'<tr><td>'+safeDate(n.created_at)+'</td><td class="td-strong">'+esc(n.title)+'</td><td>'+esc(n.message)+'</td><td>'+statusPill(n.overall_status)+'</td><td>Email: '+esc(n.email_status)+'<br>SMS: '+esc(n.sms_status)+'<br>Push: '+esc(n.push_status)+'</td></tr>');
@@ -836,7 +858,35 @@ function showMaintenanceScreen() {
     const num = v => v===""||v==null?null:Number(v);
     const dt = v => v ? new Date(v).toISOString() : null;
     const file=fd.get("attachment");
-    if(form.id==="competition-form") {
+    if(form.id==="system-control-form") {
+      if(!hasRole("developer"))throw new Error("Developer access required.");
+      const next=data.operating_state;
+      if(!["active","frozen","suspended"].includes(next))throw new Error("Select a valid system state.");
+      if(!data.maintenance_message||data.maintenance_message.trim().length<5)throw new Error("Enter a clear reason or maintenance notice.");
+      const {error}=await db.from("system_controls").update({operating_state:next,maintenance_message:data.maintenance_message.trim(),updated_by:state.user.id,updated_at:new Date().toISOString()}).eq("id",1);if(error)throw error;
+      recordActivity("system_control_changed","developer",{operating_state:next,reason:data.maintenance_message.trim()});
+      toast("System state changed to "+next+".");
+    } else if(form.id==="system-release-form") {
+      if(!hasRole("developer"))throw new Error("Developer access required.");
+      if(!/^[0-9]+\\.[0-9]+\\.[0-9]+$/.test(data.version))throw new Error("Use a semantic version such as 1.1.0.");
+      const {error}=await db.from("system_releases").insert({version:data.version,title:data.title,release_notes:data.release_notes,commit_sha:data.commit_sha||null,release_status:"recorded",is_current:false,deployed_by:state.user.id});if(error)throw error;
+      recordActivity("release_prepared","developer",{version:data.version,title:data.title});
+      toast("Release "+data.version+" recorded. Deploy it through GitHub Actions before marking it current.");
+    } else if(form.id==="provider-secrets-form") {
+      if(!hasRole("developer"))throw new Error("Developer access required.");
+      const names=["RESEND_API_KEY","RESEND_FROM_EMAIL","TWILIO_ACCOUNT_SID","TWILIO_AUTH_TOKEN","TWILIO_FROM_NUMBER","VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY","VAPID_SUBJECT","GITHUB_DEPLOY_TOKEN"];
+      let saved=0;
+      for(const name of names){const value=String(data[name]||"").trim();if(!value)continue;const {error}=await db.rpc("store_slfa_notification_secret",{p_name:name,p_secret:value});if(error)throw error;saved+=1;}
+      if(!saved)throw new Error("Enter at least one provider value to save.");
+      recordActivity("provider_credentials_updated","developer",{fields_saved:saved});
+      await refreshProviderStatus();toast(saved+" provider value(s) saved in encrypted Vault storage.");
+    } else if(form.id==="notification-preferences-form") {
+      const smsEnabled=data.sms_enabled==="on",phone=String(data.phone_e164||"").trim()||null;
+      if(smsEnabled&&!phone)throw new Error("Enter a mobile number in international format before enabling SMS.");
+      const {error}=await db.from("user_notification_preferences").upsert({user_id:state.user.id,email_enabled:data.email_enabled==="on",sms_enabled:smsEnabled,phone_e164:phone,push_enabled:data.push_enabled==="on"||Boolean(state.notification_preferences?.push_enabled),updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;
+      recordActivity("notification_preferences_updated","notifications",{email_enabled:data.email_enabled==="on",sms_enabled:smsEnabled,push_enabled:data.push_enabled==="on"});
+      toast("Notification preferences saved.");
+    } else if(form.id==="competition-form") {
       const payload={name:data.name,competition_type:data.competition_type,season_label:data.season_label||null,governing_body:data.governing_body,max_named_substitutes:num(data.max_named_substitutes),max_substitutions:num(data.max_substitutions),substitution_opportunities:num(data.substitution_opportunities),allow_extra_time_substitute:data.allow_extra_time_substitute==="on",allow_return_substitutions:data.allow_return_substitutions==="on",team_sheet_deadline_minutes:num(data.team_sheet_deadline_minutes),referee_report_deadline_hours:num(data.referee_report_deadline_hours),commissioner_report_deadline_hours:num(data.commissioner_report_deadline_hours)};
       const result=data.competition_id
         ? await db.from("competitions").update(payload).eq("id",data.competition_id)
@@ -956,7 +1006,9 @@ function showMaintenanceScreen() {
       }
       toast("Review decision recorded.");
     }
-    closeModal(); await loadData(); renderPage(state.page);
+    closeModal();
+    if(isGlobalAdmin()||hasRole("developer"))await kickNotificationDispatcher();
+    await loadData(); renderPage(state.page);
   }
   async function signOut() { await db.auth.signOut(); state.user=null;state.memberships=[]; showAuth(); }
   async function boot(session) {
@@ -1000,7 +1052,7 @@ function showMaintenanceScreen() {
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table);if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
