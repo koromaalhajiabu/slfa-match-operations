@@ -285,7 +285,7 @@
       field("Season label","season_label","text",'maxlength="40" placeholder="e.g. 2026/27" value="'+esc(c?.season_label||"")+'"')+
       field("Governing body","governing_body","text",'value="'+esc(c?.governing_body||"Sierra Leone Football Association")+'" required')+
       '<div class="field"><label>Maximum named substitutes<input name="max_named_substitutes" '+attrs(c?.max_named_substitutes??12,3,15)+'></label><small>Competition regulations: 3–15.</small></div>'+
-      '<div class="field"><label>Maximum substitutions per team<input name="max_substitutions" '+attrs(c?.max_substitutions??5,0,5)+'></label></div>'+
+      '<div class="field"><label>Maximum substitutions per team<input name="max_substitutions" '+attrs(c?.max_substitutions??5,0,11)+'></label><small>Official competitions normally allow up to five. Some friendlies have higher limits by agreement.</small></div>'+
       '<div class="field"><label>Substitution opportunities per team<input name="substitution_opportunities" '+attrs(c?.substitution_opportunities??3,0,5)+'></label></div>'+
       checkbox("allow_extra_time_substitute","Allow an additional substitute in extra time",!!c?.allow_extra_time_substitute)+
       checkbox("allow_return_substitutions","Allow return substitutions (where competition rules permit)",!!c?.allow_return_substitutions)+
@@ -336,10 +336,11 @@
     if(!relevantMatches.length){toast("No eligible scheduled matches are visible for this club or role.","error");return;}
     const allPlayers=state.players.filter(p=>clubIds.includes(p.club_id)&&p.is_active);
     if(!allPlayers.length){toast("No active players are registered for this club yet.","error");return;}
-    openModal("Prepare electronic team sheet","Select 11 starters, a captain, a goalkeeper and substitutes within the competition limit.",modalForm("team-sheet-form",
+    openModal("Prepare electronic team sheet","Select 7–11 starters, provide a reason for a short-handed line-up, and choose a captain and goalkeeper.",modalForm("team-sheet-form",
       '<div class="form-grid"><div class="field full"><label>Match<select name="match_id" id="sheet-match" required><option value="">Select match</option>'+options(relevantMatches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
       '<div class="field full"><label>Representing club<select name="club_id" id="sheet-club" required><option value="">Select club</option>'+options(clubs)+'</select></label></div>'+
-      '<div class="field full"><label>Starting XI <small>Exactly 11 players. Each player must belong to this club.</small><select name="starting_players" id="sheet-starting" multiple size="8" required></select></label></div>'+
+      '<div class="field full"><label>Starting team <small>Select 7–11 players. At least seven are required. Each player must belong to this club.</small><select name="starting_players" id="sheet-starting" multiple size="8" required></select></label></div>'+
+      '<div class="field full"><label>Reason for fewer than 11 starters <small>Required when fewer than 11 players are listed, in line with the applicable competition team-list procedure.</small><textarea name="short_lineup_reason" maxlength="1000" placeholder="Explain why the team is starting with fewer than 11 players."></textarea></label></div>'+
       '<div class="field"><label>Team captain<select name="captain_player_id" id="sheet-captain" required><option value="">Select from starting XI</option></select></label></div>'+
       '<div class="field"><label>Goalkeeper<select name="goalkeeper_player_id" id="sheet-goalkeeper" required><option value="">Select from starting XI</option></select></label></div>'+
       '<div class="field full"><label>Substitutes <small id="subs-limit-hint">Select a match to load the competition limit.</small><select name="sub_players" id="sheet-subs" multiple size="6"></select></label></div>'+
@@ -491,7 +492,8 @@
     } else if(form.id==="team-sheet-form") {
       const starters=[...form.elements.starting_players.selectedOptions].map(o=>o.value);
       const subs=[...form.elements.sub_players.selectedOptions].map(o=>o.value);
-      if(starters.length!==11)throw new Error("An official starting line-up must contain exactly 11 players.");
+      if(starters.length<7||starters.length>11)throw new Error("A team must list between 7 and 11 starting players.");
+      if(starters.length<11&&!data.short_lineup_reason?.trim())throw new Error("Enter the reason for listing fewer than 11 starting players.");
       if(subs.length>15)throw new Error("The maximum permitted named substitutes is 15.");
       if(!starters.includes(data.captain_player_id))throw new Error("The team captain must be selected from the starting XI.");
       if(!starters.includes(data.goalkeeper_player_id))throw new Error("The goalkeeper must be selected from the starting XI.");
@@ -501,7 +503,7 @@
       const competition=byId(state.competitions,m.competition_id);
       const maxSubs=Number(competition?.max_named_substitutes??12);
       if(subs.length>maxSubs)throw new Error("This competition permits up to "+maxSubs+" named substitutes.");
-      const {data:sheet,error}=await db.from("team_sheets").insert({match_id:data.match_id,club_id:data.club_id,submitted_by:state.user.id,status:"draft",captain_player_id:data.captain_player_id,goalkeeper_player_id:data.goalkeeper_player_id,notes:data.notes||null}).select("id").single();
+      const {data:sheet,error}=await db.from("team_sheets").insert({match_id:data.match_id,club_id:data.club_id,submitted_by:state.user.id,status:"draft",captain_player_id:data.captain_player_id,goalkeeper_player_id:data.goalkeeper_player_id,short_lineup_reason:data.short_lineup_reason?.trim()||null,notes:data.notes||null}).select("id").single();
       if(error)throw error;
       const lines=[...starters.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"starting_xi",shirt_number:byId(state.players,id)?.shirt_number??null})),...subs.map(id=>({team_sheet_id:sheet.id,player_id:id,selection_type:"substitute",shirt_number:byId(state.players,id)?.shirt_number??null}))];
       const {error:playerError}=await db.from("team_sheet_players").insert(lines);
