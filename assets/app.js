@@ -55,7 +55,7 @@
     if (message) { $("#auth-message").textContent=message; $("#auth-message").hidden=false; }
   }
   function showAppShell() {
-    $("#boot").hidden=true; $("#auth-screen").hidden=true; $("#app-shell").hidden=false; $("#pending-access").hidden=true;
+    $("#boot").hidden=true; $("#auth-screen").hidden=true; $("#app-shell").hidden=false; $("#pending-access").hidden=true; if($("#maintenance-screen"))$("#maintenance-screen").hidden=true;
     $("#user-label").textContent = state.user.email || "Account";
     $("#user-avatar").textContent = (state.user.email || "U").slice(0,1).toUpperCase();
     $("#today-label").textContent = today();
@@ -136,6 +136,7 @@ function showMaintenanceScreen() {
     const banner=$("#system-banner");
     if(!banner)return;
     const mode=state.system_control?.operating_state||"active";
+    if(mode==="suspended"&&!hasRole("developer")){showMaintenanceScreen();return;}
     if(mode==="frozen"&&!hasRole("developer")){
       banner.hidden=false;banner.textContent="READ-ONLY MODE — "+(state.system_control?.maintenance_message||"The system is frozen. Viewing is available; submissions and changes are temporarily disabled.");
       $("#page-content [data-action]").forEach(button=>{if(!["view-evidence","export-compliance"].includes(button.dataset.action)){button.disabled=true;button.title="System frozen by the technical maintainer."; }});
@@ -1065,6 +1066,7 @@ function showMaintenanceScreen() {
   $("#signout-button").addEventListener("click",signOut);
   $("#refresh-button").addEventListener("click",async()=>{recordActivity("workspace_refresh",state.page,{});try{await loadData();toast("Workspace refreshed.");}catch(e){toast(errorMessage(e),"error");}});
   $("#pending-refresh").addEventListener("click",async()=>{try{await loadData();}catch(e){toast(errorMessage(e),"error");}});
+  if($("#maintenance-retry"))$("#maintenance-retry").addEventListener("click",async()=>{try{await loadData();}catch(e){toast(errorMessage(e),"error");}});
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $("#main-nav").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b){renderPage(b.dataset.page);$("#sidebar").classList.remove("open");}});
   $("#page-content").addEventListener("click",e=>{
