@@ -380,34 +380,186 @@ function showMaintenanceScreen() {
     const rows=state.audit_logs.map(a=>'<tr><td>'+safeDate(a.occurred_at)+'</td><td class="td-strong">'+esc(a.action)+'</td><td>'+esc(a.entity_table)+'</td><td>'+esc(a.entity_id||"—")+'</td><td>'+esc(a.actor_user_id||"System")+'</td></tr>');
     return '<section class="table-panel"><div class="table-head"><div><h3>Audit events</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Records are produced by database audit triggers on tracked entities</p></div></div>'+table(["Time (Freetown)","Action","Entity","Record ID","Actor UID"],rows,"No audit events are visible yet.")+'</section>';
   }
+
+  function openSystemControl(nextState) {
+    if(!hasRole("developer")){toast("Developer access is required.","error");return;}
+    const label=nextState==="active"?"Reactivate the system":nextState==="frozen"?"Freeze the system":"Suspend the system";
+    const detail=nextState==="active"?"Restore normal access and submissions.":nextState==="frozen"?"Keep the application available in read-only mode. All operational writes will be rejected by the database.":"Place all operational users into maintenance mode. Only the Developer Console remains available.";
+    openModal(label,detail,modalForm("system-control-form",
+      '<input type="hidden" name="operating_state" value="'+nextState+'"><div class="field full"><label>Reason / maintenance notice<textarea name="maintenance_message" maxlength="1000" minlength="5" required placeholder="Explain why this system state is being changed and what users should expect."></textarea></label></div>'+
+      '<div class="form-actions"><button class="button light" type="button" data-action="close-modal">Cancel</button><button class="button primary" type="submit">'+label+'</button></div>'));
+  }
+  function openReleaseForm() {
+    if(!hasRole("developer"))return;
+    openModal("Prepare system upgrade","Record the release version and scope. Deploy the latest code through GitHub Actions, then mark the release deployed after the workflow succeeds.",modalForm("system-release-form",
+      '<div class="form-grid">'+field("Version (semantic, e.g. 1.1.0)","version","text",'required pattern="[0-9]+\\.[0-9]+\\.[0-9]+" placeholder="1.1.0"')+
+      field("Release title","title","text",'required maxlength="160" placeholder="Developer control plane and notifications"')+
+      '<div class="field full"><label>Release notes<textarea name="release_notes" maxlength="5000" required placeholder="List the modules, controls, security changes and database migration included."></textarea></label></div>'+
+      field("Git commit SHA (optional)","commit_sha","text",'maxlength="64" placeholder="GitHub commit SHA"')+'</div>'));
+  }
+  function openProviderSettings() {
+    if(!hasRole("developer"))return;
+    openModal("Notification and deployment providers","Enter provider credentials. Values are sent over HTTPS and stored in Supabase Vault. Existing values are never displayed; leave a field blank to keep its saved value.",modalForm("provider-secrets-form",
+      '<div class="form-grid">'+
+      '<div class="field full"><strong>Email · Resend</strong><small>Use a Resend API key and a sender address on a verified domain.</small></div>'+
+      field("Resend API key","RESEND_API_KEY","password",'autocomplete="new-password" placeholder="re_..."')+
+      field("Verified sender address","RESEND_FROM_EMAIL","text",'placeholder="SLFA Match Operations <alerts@yourdomain.com>"')+
+      '<div class="field full"><strong>SMS · Twilio</strong><small>Use an active Twilio account and an SMS-capable sender number in international format.</small></div>'+
+      field("Account SID","TWILIO_ACCOUNT_SID","text",'placeholder="AC..."')+
+      field("Auth token","TWILIO_AUTH_TOKEN","password",'autocomplete="new-password" placeholder="Twilio auth token"')+
+      field("Twilio sender number","TWILIO_FROM_NUMBER","text",'placeholder="+1..."')+
+      '<div class="field full"><strong>Browser push · VAPID</strong><small>Generate a VAPID public/private key pair. The private key is stored encrypted and never returned to the browser.</small></div>'+
+      field("VAPID public key","VAPID_PUBLIC_KEY","text",'placeholder="B..."')+
+      field("VAPID private key","VAPID_PRIVATE_KEY","password",'autocomplete="new-password" placeholder="VAPID private key"')+
+      field("VAPID subject","VAPID_SUBJECT","text",'placeholder="mailto:admin@yourdomain.com"')+
+      '<div class="field full"><strong>GitHub deployment</strong><small>Fine-grained GitHub token for this repository, with Actions: write permission.</small></div>'+
+      '<div class="field full"><label>GitHub fine-grained token<input name="GITHUB_DEPLOY_TOKEN" type="password" autocomplete="new-password" placeholder="github_pat_..."></label></div>'+
+      '</div>'));
+  }
+  function newNotificationPreferences() {
+    const p=state.notification_preferences||{email_enabled:true,sms_enabled:false,push_enabled:false,phone_e164:""};
+    openModal("Notification preferences","Email is enabled by default. SMS requires an international-format phone number. Browser push must be enabled separately on each device.",modalForm("notification-preferences-form",
+      '<div class="form-grid">'+
+      '<div class="field full"><label><input type="checkbox" name="email_enabled" '+(p.email_enabled?'checked':"")+'> Email alerts</label></div>'+
+      '<div class="field full"><label><input type="checkbox" name="sms_enabled" '+(p.sms_enabled?'checked':"")+'> SMS alerts</label></div>'+
+      '<div class="field full"><label>Mobile number in E.164 format<input name="phone_e164" type="tel" value="'+esc(p.phone_e164||"")+'" placeholder="+232XXXXXXXX"></label><small>Include the country code, for example +232.</small></div>'+
+      '<div class="field full"><label><input type="checkbox" name="push_enabled" '+(p.push_enabled?'checked':"")+'> Browser push alerts (enable a device below)</label></div>'+
+      '</div>'));
+  }
+  async function enableBrowserPush() {
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){toast("This browser does not support web push notifications.","error");return;}
+    const permission=await Notification.requestPermission();
+    if(permission!=="granted"){toast("Browser notification permission was not granted.","error");return;}
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"public-key"}});
+    if(error||!data?.publicKey){toast(errorMessage(error||data?.error||"Push provider is not configured."),"error");return;}
+    const registration=await navigator.serviceWorker.register("./sw.js");
+    const existing=await registration.pushManager.getSubscription();
+    const subscription=existing||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(data.publicKey)});
+    const json=subscription.toJSON(),keys=json.keys||{};
+    const {error:saveError}=await db.from("notification_push_subscriptions").upsert({user_id:state.user.id,endpoint:json.endpoint,p256dh:keys.p256dh,auth_key:keys.auth},{onConflict:"endpoint"});
+    if(saveError)throw saveError;
+    const p=state.notification_preferences||{email_enabled:true,sms_enabled:false,phone_e164:null};
+    const {error:prefError}=await db.from("user_notification_preferences").upsert({user_id:state.user.id,email_enabled:p.email_enabled,sms_enabled:p.sms_enabled,phone_e164:p.phone_e164||null,push_enabled:true,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+    if(prefError)throw prefError;
+    state.notification_preferences={...p,push_enabled:true};
+    toast("Browser push notifications are enabled on this device.");
+    await loadData();renderPage("notifications");
+  }
+  function urlBase64ToUint8Array(base64String) {
+    const padding="=".repeat((4-base64String.length%4)%4);
+    const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");
+    const raw=atob(base64);
+    return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));
+  }
+  async function launchDeployment() {
+    if(!hasRole("developer"))throw new Error("Developer access required.");
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"deploy"}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||"GitHub deployment could not be started.");
+    recordActivity("deployment_requested","developer",{workflow:"pages.yml"});
+    toast("GitHub Pages deployment has been queued. Check the deployment workflow for its result.");
+    window.open("https://github.com/koromaalhajiabu/slfa-match-operations/actions","_blank","noopener,noreferrer");
+  }
+  async function testNotificationProviders() {
+    const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"test"}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||"Test notification failed.");
+    toast("Test notification processed. Check each channel's delivery status in Notifications.");
+    await loadData();renderPage("developer");
+  }
+  async function dispatchNotifications() {
+    const result=await kickNotificationDispatcher();
+    toast("Notification dispatch checked. "+Number(result?.processed||0)+" queued item(s) processed.");
+    await loadData();renderPage("developer");
+  }
+  async function loadMoreDeveloperEvents() {
+    const [audit,activity]=await Promise.all([
+      db.from("audit_logs").select("*").order("occurred_at",{ascending:false}).range(state.audit_offset,state.audit_offset+249),
+      db.from("system_activity_logs").select("*").order("occurred_at",{ascending:false}).range(state.activity_offset,state.activity_offset+249)
+    ]);
+    if(audit.error)throw audit.error;if(activity.error)throw activity.error;
+    state.audit_logs=[...state.audit_logs,...(audit.data||[])];
+    state.activity_logs=[...state.activity_logs,...(activity.data||[])];
+    state.audit_offset+=audit.data?.length||0;state.activity_offset+=activity.data?.length||0;
+    renderPage("developer");
+  }
+  function inspectDeveloperTable(tableName) {
+    if(!hasRole("developer"))return;
+    const allowed=["access_requests","user_memberships","competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","report_reviews","report_attachments","player_suspensions","match_officials","audit_logs","system_activity_logs","notification_outbox"];
+    if(!allowed.includes(tableName))throw new Error("That table is not available in the developer data explorer.");
+    const rows=state[tableName]||[];
+    const json=esc(JSON.stringify(rows.slice(0,100),null,2));
+    openModal("Inspect "+tableName,rows.length+" record(s) currently loaded. Showing the first 100 records.",'<pre class="developer-json">'+json+'</pre><div class="form-actions"><button class="button light" type="button" data-action="close-modal">Close</button></div>');
+  }
+  function developerActorName(id) {
+    if(!id)return"System";
+    const m=state.all_memberships.find(x=>x.user_id===id);
+    return m?.display_name||id.slice(0,8)+"…";
+  }
+  function renderNotifications() {
+    const p=state.notification_preferences||{email_enabled:true,sms_enabled:false,push_enabled:false,phone_e164:""};
+    const rows=(state.notification_outbox||[]).map(n=>'<tr><td>'+safeDate(n.created_at)+'</td><td class="td-strong">'+esc(n.title)+'</td><td>'+esc(n.message)+'</td><td>'+statusPill(n.overall_status)+'</td><td>Email: '+esc(n.email_status)+'<br>SMS: '+esc(n.sms_status)+'<br>Push: '+esc(n.push_status)+'</td></tr>');
+    return '<div class="stats-grid">'+card("Email",p.email_enabled?"Enabled":"Off","Account email destination","✉")+card("SMS",p.sms_enabled?"Enabled":"Off",esc(p.phone_e164||"No mobile number saved"),"▣")+card("Browser push",p.push_enabled?"Enabled":"Off","Device-specific browser subscription","◉")+card("Inbox",state.notification_outbox?.length||0,"Recent alerts visible to your account","♧")+'</div>'+
+      '<section class="panel"><div class="panel-head"><div><h3>Delivery preferences</h3><p>Choose which channels receive matchday notices and system alerts.</p></div><div class="table-actions"><button class="button light small" data-action="edit-notification-preferences">Preferences</button><button class="button primary small" data-action="enable-browser-push">Enable push on this device</button></div></div><p class="muted">SMS requires an enabled phone number. Browser push requires permission and VAPID configuration by the technical maintainer.</p></section>'+
+      '<section class="table-panel" style="margin-top:16px"><div class="table-head"><div><h3>Notification inbox and delivery history</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Email, SMS and push delivery state for your account</p></div></div>'+table(["Created","Notification","Message","Overall","Channels"],rows,"No notifications have been generated for this account yet.")+'</section>';
+  }
+
   function renderDeveloper() {
-    if (!hasRole("developer")) return empty("Restricted area","This workspace is reserved for the Koroma Leone Tech developer account.");
+    if(!hasRole("developer"))return empty("Restricted area","This console is reserved for the Koroma Leone Tech developer account.");
+    const control=state.system_control||{operating_state:"active",current_version:"1.0.0"};
+    const mode=control.operating_state||"active";
+    const operationEvents=[
+      ...(state.audit_logs||[]).map(x=>({kind:"Database change",at:x.occurred_at,actor:x.actor_user_id,action:x.action,entity:x.entity_table,id:x.entity_id,details:{before:x.old_data,after:x.new_data}})),
+      ...(state.activity_logs||[]).map(x=>({kind:"Application activity",at:x.occurred_at,actor:x.user_id,action:x.event_type,entity:x.page||"Application",id:x.id,details:x.details}))
+    ].sort((a,b)=>new Date(b.at)-new Date(a.at));
+    const eventRows=operationEvents.slice(0,120).map((x,i)=>'<tr><td>'+safeDate(x.at)+'</td><td>'+statusPill(x.kind)+'</td><td class="td-strong">'+esc(x.action)+'</td><td>'+esc(x.entity||"—")+'</td><td>'+esc(x.id||"—")+'</td><td>'+esc(developerActorName(x.actor))+'</td><td><button class="button light small" data-action="inspect-operation" data-index="'+i+'">Details</button></td></tr>');
+    const tableNames=["access_requests","user_memberships","competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","report_reviews","report_attachments","player_suspensions","match_officials","audit_logs","system_activity_logs","notification_outbox"];
+    const inventoryRows=tableNames.map(t=>'<tr><td class="td-strong">'+esc(t)+'</td><td>'+((state[t]||[]).length)+'</td><td><button class="button light small" data-action="inspect-data" data-table="'+t+'">Inspect records</button></td></tr>');
+    const memberRows=(state.all_memberships||[]).map(m=>'<tr><td class="td-strong">'+esc(m.display_name||"—")+'</td><td>'+esc(developerActorName(m.user_id))+'</td><td>'+esc(roleNamesFor(m.role))+'</td><td>'+esc(m.competition_id||"Global")+'</td><td>'+esc(m.club_id||"—")+'</td><td>'+statusPill(m.is_active?"active":"disabled")+'</td></tr>');
+    const releases=(state.system_releases||[]).map(r=>'<tr><td>'+esc(r.version)+'</td><td class="td-strong">'+esc(r.title)+'</td><td>'+statusPill(r.release_status)+(r.is_current?' <strong>Current</strong>':"")+'</td><td>'+safeDate(r.created_at)+'</td><td>'+(r.release_status!=="deployed"?'<button class="button light small" data-action="mark-release-deployed" data-id="'+r.id+'">Mark deployed</button>':"—")+'</td></tr>');
+    const controlEvents=(state.system_control_events||[]).slice(0,20).map(x=>'<tr><td>'+safeDate(x.occurred_at)+'</td><td>'+statusPill(x.previous_state)+'</td><td>'+statusPill(x.new_state)+'</td><td>'+esc(x.reason||"—")+'</td><td>'+esc(developerActorName(x.changed_by))+'</td></tr>');
+    const p=state.provider_status||{};
     return '<div class="stats-grid">'+
-      card("Developer identity","Active","Technical maintainer role · separate from SLFA operational administration","◆")+
-      card("Production project","SLFA Match Operations","Supabase project reference: ecjserfriprkmzediqtx","▣")+
-      card("Source repository","GitHub Pages","Source code and deployment workflow","⌘")+
-      card("Operational data","Restricted","Developer role does not grant match, player, team-sheet or report access","🔒")+
+      card("System state",esc(mode.toUpperCase()),esc(control.maintenance_message||"Global operational access state"),mode==="active"?"●":"!")+
+      card("Current release",esc(control.current_version||"1.0.0"),"Version recorded in system controls","↻")+
+      card("Database operations",state.audit_logs.length,"Audit records currently loaded","⌁")+
+      card("Application activity",state.activity_logs.length,"Sign-ins and page-access records loaded","◉")+
       '</div>'+
       '<div class="dashboard-grid">'+
-        '<section class="panel"><div class="panel-head"><div><h3>Technical consoles</h3><p>Use these external consoles for system upgrades and maintenance.</p></div></div>'+
-          '<div class="quick-grid">'+
-            '<a class="quick-card" href="https://github.com/koromaalhajiabu/slfa-match-operations" target="_blank" rel="noopener noreferrer"><span>⌘</span><strong>GitHub repository</strong><small>Source code, migrations and release history</small></a>'+
-            '<a class="quick-card" href="https://github.com/koromaalhajiabu/slfa-match-operations/actions" target="_blank" rel="noopener noreferrer"><span>↻</span><strong>Deployment workflow</strong><small>Build and GitHub Pages deployment checks</small></a>'+
-            '<a class="quick-card" href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx" target="_blank" rel="noopener noreferrer"><span>▣</span><strong>Supabase project</strong><small>Database, Auth, Storage, logs and security advisors</small></a>'+
-            '<a class="quick-card" href="https://koromaalhajiabu.github.io/slfa-match-operations/" target="_blank" rel="noopener noreferrer"><span>↗</span><strong>Production application</strong><small>Open the deployed match operations workspace</small></a>'+
-          '</div></section>'+
-        '<section class="panel"><div class="panel-head"><div><h3>Production maintenance discipline</h3><p>Use a controlled release process for each upgrade.</p></div></div>'+
-          '<div class="role-guide">'+
-            '<p><strong>1. Source control:</strong> make changes in a branch, review the diff and preserve the last working release.</p>'+
-            '<p><strong>2. Database changes:</strong> create a versioned SQL migration, verify Row Level Security and run Supabase security and performance advisors.</p>'+
-            '<p><strong>3. Validation:</strong> test authentication, competition scoping, club scoping, team sheets, referee reports and commissioner reports before release.</p>'+
-            '<p><strong>4. Deployment:</strong> deploy through the repository GitHub Actions workflow and verify the live application after deployment.</p>'+
-            '<p><strong>5. Recovery:</strong> maintain backups and a documented rollback path before applying production schema changes.</p>'+
-          '</div></section>'+
+        '<section class="panel"><div class="panel-head"><div><h3>Global system controls</h3><p>Controls apply to every competition, club, official and administrator.</p></div>'+statusPill(mode)+'</div>'+
+          '<p class="muted">'+esc(control.maintenance_message||"No maintenance notice is active.")+'</p>'+
+          '<div class="table-actions">'+
+            '<button class="button light small" data-action="freeze-system" '+(mode==="frozen"?'disabled':"")+' >Freeze · read-only</button>'+
+            '<button class="button light small" data-action="suspend-system" '+(mode==="suspended"?'disabled':"")+' >Suspend all operations</button>'+
+            '<button class="button primary small" data-action="activate-system" '+(mode==="active"?'disabled':"")+' >Unfreeze / reactivate</button>'+
+          '</div><p class="fine-print">Frozen mode permits viewing but blocks all operational writes in PostgreSQL. Suspended mode displays a maintenance screen to non-developer accounts. The Developer Console remains available.</p>'+
+        '</section>'+
+        '<section class="panel"><div class="panel-head"><div><h3>Upgrade and release centre</h3><p>Prepare a version, deploy the repository, and record the deployed release.</p></div></div>'+
+          '<div class="quick-grid"><button class="quick-card" data-action="prepare-release"><span>＋</span><strong>Record upgrade</strong><small>Version, release notes and commit reference</small></button>'+
+          '<button class="quick-card" data-action="deploy-system"><span>↻</span><strong>Deploy latest main</strong><small>Trigger GitHub Pages validation and deployment</small></button>'+
+          '<a class="quick-card" href="https://github.com/koromaalhajiabu/slfa-match-operations/actions" target="_blank" rel="noopener noreferrer"><span>✓</span><strong>Deployment history</strong><small>Inspect workflow results and deployment logs</small></a></div>'+
+          '<p class="fine-print">Code changes are committed to GitHub. This console can trigger deployment; database schema upgrades still require versioned migrations and post-deployment verification.</p>'+
+        '</section>'+
       '</div>'+
-      '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h3>Access separation</h3><p>This application identity is not the same as Supabase Dashboard or GitHub ownership.</p></div></div>'+
-        '<p class="muted">The Developer role is not offered in SLFA Access Management, cannot be granted by the SLFA Super Admin, and receives no application-data permissions. Technical changes still require your own authorised Supabase and GitHub accounts. Do not put service-role keys, database passwords or access tokens into this application.</p>'+
-      '</section>';
+      '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h3>Notification provider connections</h3><p>Credentials are stored in encrypted Supabase Vault and are not displayed back in this console.</p></div><div class="table-actions"><button class="button light small" data-action="configure-providers">Configure providers</button><button class="button light small" data-action="test-notifications">Send test</button><button class="button primary small" data-action="dispatch-notifications">Dispatch queue</button></div></div>'+
+        '<div class="provider-grid">'+
+          '<div><strong>Email · Resend</strong><p>'+statusPill(p.email?"connected":"not configured")+'</p></div>'+
+          '<div><strong>SMS · Twilio</strong><p>'+statusPill(p.sms?"connected":"not configured")+'</p></div>'+
+          '<div><strong>Browser push · VAPID</strong><p>'+statusPill(p.push?"connected":"not configured")+'</p></div>'+
+          '<div><strong>GitHub deployment</strong><p>'+statusPill(p.githubDeploy?"connected":"token required")+'</p></div>'+
+        '</div><p class="fine-print">Email and SMS dispatch run on the Supabase scheduler. Users enable their own SMS number and browser push device in Notifications.</p>'+
+      '</section>'+
+      '<section class="table-panel" style="margin-top:16px"><div class="toolbar"><div class="table-head"><div><h3>Complete operations register</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Database changes and application activity, sorted by timestamp. Latest '+Math.min(operationEvents.length,120)+' of '+operationEvents.length+' loaded event(s).</p></div></div><button class="button light small" data-action="load-more-operations">Load older events</button></div>'+
+        table(["Time (Freetown)","Source","Operation","Entity / page","Record","Actor","Details"],eventRows,"No operations have been recorded yet.")+
+      '</section>'+
+      '<div class="dashboard-grid" style="margin-top:16px">'+
+        '<section class="table-panel"><div class="table-head"><div><h3>Operational data explorer</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Inspect records visible to the technical maintainer.</p></div></div>'+table(["Database table","Loaded rows","Action"],inventoryRows,"No tables loaded.")+'</section>'+
+        '<section class="table-panel"><div class="table-head"><div><h3>All application memberships</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+memberRows.length+' memberships loaded across the system.</p></div></div>'+table(["Display name","User ID","Role","Competition scope","Club scope","Status"],memberRows,"No memberships found.")+'</section>'+
+      '</div>'+
+      '<div class="dashboard-grid" style="margin-top:16px">'+
+        '<section class="table-panel"><div class="table-head"><div><h3>Release history</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Registered and deployed software versions.</p></div></div>'+table(["Version","Release","Status","Recorded","Action"],releases,"No release records.")+'</section>'+
+        '<section class="table-panel"><div class="table-head"><div><h3>Global control history</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Every freeze, suspension and reactivation.</p></div></div>'+table(["Time","Previous","New","Reason","Changed by"],controlEvents,"No global control changes.")+'</section>'+
+      '</div>';
   }
   function renderAccess() {
     if (!hasRole("super_admin")) return empty("Restricted area","Only the SLFA Super Admin can manage account access.");
