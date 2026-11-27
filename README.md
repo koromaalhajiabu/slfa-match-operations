@@ -1,82 +1,122 @@
 # SLFA Match Operations
 
-Independent electronic match operations workspace for the Sierra Leone Football Association (SLFA).
+Independent electronic match-operations workspace for the Sierra Leone Football Association (SLFA).
 
-This repository is separate from the Koroma Leone Tech SME Business OS and the existing SLFA League App. It provides workflows for competition administrators, club managers, referees, match commissioners, and read-only auditors.
+This repository is separate from the Koroma Leone Tech SME Business OS and the existing SLFA League App. It provides competition administration, electronic team sheets, official appointments, referee reports, match commissioner reports, incidents, report review and audit history.
+
+## Ownership and authority
+
+The system deliberately separates technical ownership from SLFA operations.
+
+**Developer / platform maintainer — Koroma Leone Tech**
+- Retains GitHub repository ownership and controls source code, releases and deployment.
+- Retains Supabase project owner access and controls schema migrations, API secrets, backup configuration, monitoring and technical recovery.
+- Maintains the application, resolves defects and introduces approved technical changes.
+- Is not an assignable operational role in the SLFA workspace.
+
+**SLFA Super Admin**
+- Controls day-to-day SLFA operations inside the application.
+- Reviews new account registrations and assigns or disables operational roles.
+- Manages competitions, clubs, fixtures, match officials, player registrations, team-sheet review, report review and operational audit history.
+- Configures competition-level squad and substitution settings.
+- Cannot change GitHub ownership, deploy application code, view or rotate server secrets, or administer the Supabase project itself.
+
+Other accounts are restricted to role and competition/club scope. Grant only the minimum role needed. A Super Admin cannot disable the final active Super Admin account.
 
 ## Technology
 
 - Static frontend hosted on GitHub Pages.
-- Supabase Auth and Postgres for accounts and records.
-- Supabase Row Level Security (RLS) for server-enforced access controls.
+- Supabase Auth and Postgres for identity and records.
+- Supabase Row Level Security (RLS) for database-enforced authorization.
 - Supabase Storage bucket `slfa-match-reports` for private supporting files.
-- No service-role key is included in this repository.
+- No service-role key or secret API key is included in browser code or this repository.
 
-## Deploy with GitHub Pages
+## First-time setup: register the initial Super Admin
 
-1. Open **Settings → Pages** in this repository.
-2. Under **Build and deployment**, set the source to **GitHub Actions**.
-3. The `.github/workflows/pages.yml` workflow checks the JavaScript and deploys the static site after each push to `main`.
-4. The public site will be available at:
-   `https://koromaalhajiabu.github.io/slfa-match-operations/`
+The database has no pre-created user. The first administrator must be bootstrapped once by the Supabase project owner.
 
-The Pages URL becomes active after GitHub completes its deployment.
-
-## First administrator setup
-
-The app deliberately does not let users assign their own roles. A Supabase project administrator must provision the first SLFA administrator.
-
-1. Open the Supabase project at https://supabase.com/dashboard/project/ecjserfriprkmzediqtx.
-2. Under Authentication → Users, create/invite the first administrator account or let the approved administrator register from the app.
-3. Copy that account's **User UID**.
-4. Open SQL Editor and run the following after replacing the UUID and display name:
+1. Open the application: https://koromaalhajiabu.github.io/slfa-match-operations/
+2. Register using your own developer/administrator email and a strong unique password. Complete the email verification step if it is enabled.
+3. Open the Supabase project: https://supabase.com/dashboard/project/ecjserfriprkmzediqtx
+4. In **SQL Editor**, run this statement after replacing the email with the exact email used for registration:
 
 ```sql
 insert into public.user_memberships
   (user_id, role, display_name, is_active)
-values
-  ('REPLACE_WITH_AUTH_USER_UUID', 'super_admin', 'SLFA System Administrator', true);
+select
+  u.id,
+  'super_admin',
+  'SLFA System Administrator',
+  true
+from auth.users u
+where lower(u.email) = lower('YOUR_REGISTERED_EMAIL')
+on conflict on constraint user_memberships_unique_scope
+do update set
+  display_name = excluded.display_name,
+  is_active = true;
 ```
 
-A global membership (no competition_id) grants the super_admin role across competitions. Do not create duplicate memberships for the same person and role.
+5. Confirm the query reports one row inserted or updated. Sign out of the application and sign in again. The **Access management** section should appear in the left menu.
 
-## Add additional users
+This is a one-time owner-controlled bootstrap. Thereafter, the Super Admin uses **Access management** in the application to grant operational roles. Never give routine operators the Supabase project owner account.
 
-Create/invite users through Supabase Authentication. Then a trusted project administrator inserts a membership row for that user's Auth UID.
+## Managing SLFA accounts
 
-Supported roles:
-- `super_admin`
-- `slfa_admin`
-- `competition_admin`
-- `club_manager` (requires `club_id`; competition_id may also be set)
-- `referee`
-- `match_commissioner`
-- `read_only_auditor`
+Every new Auth registration is automatically placed in the access-request queue. Until a role is approved, the account sees the pending-access screen.
 
-Example for a club manager:
+From **Access management**, the Super Admin can:
+- Assign a Super Admin or SLFA Administrator (global operational scope).
+- Assign a Competition Administrator to a specific competition.
+- Assign a Club Manager to a specific club.
+- Assign a Referee, Match Commissioner or Read-only Auditor, optionally scoped to a competition.
+- Disable an operational membership without deleting the user or erasing the history.
 
-```sql
-insert into public.user_memberships
-  (user_id, competition_id, role, display_name, club_id, is_active)
-values
-  ('REPLACE_WITH_AUTH_USER_UUID',
-   'REPLACE_WITH_COMPETITION_UUID',
-   'club_manager',
-   'Club Manager Name',
-   'REPLACE_WITH_CLUB_UUID',
-   true);
-```
+Role assignments and changes are recorded in the database audit trail. The system does not expose a Developer role to the Super Admin. Technical access remains controlled by repository and Supabase project ownership.
 
-For referees and commissioners, provision the user membership and assign their Auth UID to the match in the relevant official field. Match report submission is checked against the assigned match official.
+## Supported operational roles
 
-## Important security notes
+- `super_admin` — full SLFA operational administration and access management.
+- `slfa_admin` — broad operational administration, without account-role management.
+- `competition_admin` — competition-scoped administration and review.
+- `club_manager` — club-scoped player and electronic team-sheet submission.
+- `referee` — reporting for assigned matches.
+- `match_commissioner` — operational reporting for assigned matches.
+- `read_only_auditor` — read-only oversight.
 
-- The publishable Supabase key in `config.js` is intended for browser use. It is not a secret.
-- Never add a Supabase service-role key or secret API key to this repository, browser code, or GitHub Pages.
-- RLS must remain enabled. The frontend role checks are for navigation only; database policies enforce actual authorization.
-- No real competition, club, match, player, or score records are preloaded. Add only verified SLFA information.
-- Do not use this app as a replacement for FIFA Connect or other official systems without SLFA approval and a formal integration plan.
-- This is an initial operational release. Complete user acceptance, workflow, security, backup, and operational testing before a live competition rollout.
+For referees and commissioners, provision the account and role first, then appoint the user's Auth UID to the relevant match. Team sheets are associated with a participating club and match; the database checks the match/club relationship and the registered players.
+
+## Competition regulations and team sheets
+
+Each competition stores its own named-substitute limit (3–15), maximum substitutions, substitution opportunities, extra-time additional-substitute setting and return-substitution setting. These values must be set to the approved competition regulations before fixtures are operated.
+
+A submitted electronic team sheet must contain exactly 11 starting players, with a captain and goalkeeper chosen from that starting XI. Named substitutes cannot exceed the competition's configured limit. The database enforces these rules; the browser checks are not the security boundary.
+
+The configured substitution counts and opportunities are competition settings. They are not yet enforced against a live in-match substitution event log. That requires a dedicated event-timeline workflow before this platform should be treated as a complete live match-event management system.
+
+## Deploy with GitHub Pages
+
+1. Repository **Settings → Pages**.
+2. Under **Build and deployment**, set the source to **GitHub Actions**.
+3. The `.github/workflows/pages.yml` workflow checks JavaScript and required site files, then deploys after pushes to `main`.
+4. Public site: https://koromaalhajiabu.github.io/slfa-match-operations/
+
+The project uses GitHub Pages and Supabase. No Vercel or Bolt.new service is required.
+
+## Security and operation
+
+- The publishable key in `config.js` is intended for browser use. It is not a secret.
+- Never add a Supabase service-role key or secret API key to this repository, browser code or GitHub Pages.
+- RLS must remain enabled on every exposed table. Frontend role checks control navigation only; database policies and RPC checks enforce authorization.
+- Require MFA for all developer, Supabase owner and Super Admin accounts where available.
+- Protect the GitHub default branch and require code review for production changes.
+- Take and test backups before schema changes or production rollout. Define recovery objectives and a documented incident contact.
+- Use real approved SLFA data only. No demo competition, club, match, player or score records are preloaded.
+- Do not treat this as a replacement for FIFA Connect or other official systems without SLFA approval and a formal integration plan.
+- This implementation is designed around established access-control, audit and football match-operation practices. It is not certified to ISO/IEC 27001, OWASP ASVS or any FIFA/IFAB product certification. Complete UAT, legal/privacy review and an independent security assessment before live competition use.
+
+## Database migrations
+
+Database schema changes are applied to the Supabase project and tracked as SQL migration files under `supabase/migrations/`. Keep the migration file in GitHub for every production database change so the schema can be reviewed and rebuilt consistently.
 
 ## Project references
 
