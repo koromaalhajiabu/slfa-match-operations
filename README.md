@@ -15,8 +15,8 @@ This repository is separate from the Koroma Leone Tech SME Business OS and the e
 ## Deploy with GitHub Pages
 
 1. Open **Settings → Pages** in this repository.
-2. Under **Build and deployment**, select **Deploy from a branch**.
-3. Select branch **main** and folder **/(root)**, then save.
+2. Under **Build and deployment**, set the source to **GitHub Actions**.
+3. The `.github/workflows/pages.yml` workflow checks the JavaScript and deploys the static site after each push to `main`.
 4. The public site will be available at:
    `https://koromaalhajiabu.github.io/slfa-match-operations/`
 
