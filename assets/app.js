@@ -129,7 +129,7 @@
     const upcoming=state.matches.filter(m=>new Date(m.kickoff_at)>=new Date()&&!["cancelled","completed"].includes(m.status));
     const pending=[...state.referee_reports,...state.match_commissioner_reports].filter(r=>r.status==="submitted").length;
     const submittedSheets=state.team_sheets.filter(s=>["submitted","locked"].includes(s.status)).length;
-    const recent=state.matches.slice(0,6);
+    const recent=state.matches.filter(m=>new Date(m.kickoff_at)>=new Date()&&!["cancelled","completed"].includes(m.status)).slice(0,6);
     const links=[["⚽","Matches","View fixtures and appointments","matches"],["▤","Electronic team sheets","Prepare club team selections","teamSheets"],["◉","Referee reports","Submit official match reports","referee"],["▣","Commissioner reports","Record match operations","commissioner"],["⚑","Match incidents","Record disciplinary or safety matters","incidents"],["✓","Review centre","Review reports and decisions","review"]];
     return '<div class="stats-grid">'+card("Visible matches",state.matches.length,"Records accessible to your role","⚽")+card("Active competitions",state.competitions.filter(c=>c.is_active).length,"Registered competitions","◫")+card("Upcoming fixtures",upcoming.length,"Not cancelled or completed","◷")+card("Submitted reports",pending,"Awaiting administrative review","▤")+'</div>'+
       '<div class="dashboard-grid"><section class="panel"><div class="panel-head"><div><h3>Upcoming fixtures</h3><p>Schedule visible to your role</p></div><button class="link-button" data-page="matches">View all →</button></div>'+(recent.length?'<div class="match-list">'+recent.map(m=>matchRow(m)).join("")+'</div>':empty("No fixtures have been entered","Verified match records will appear here after an administrator creates them."))+'</section>'+
@@ -171,11 +171,11 @@
   function renderReferee() {
     const reports=state.referee_reports;
     const rows=reports.map(r=>{const m=byId(state.matches,r.match_id),n=m?matchNames(m):{};return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+(r.full_time_home_score??"—")+' : '+(r.full_time_away_score??"—")+'</td><td>'+statusPill(r.status)+'</td><td>'+safeDate(r.submitted_at||r.created_at)+'</td></tr>';});
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Referee match reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission is permitted for the referee assigned to the match</p></div></div>'+(hasRole("referee")||isAdmin()?'<button class="button primary small" data-action="new-referee-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Full-time score","Status","Submitted"],rows,"No referee reports are available.")+'</section>';
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Referee match reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission is permitted for the referee assigned to the match</p></div></div>'+(hasRole("referee")||isGlobalAdmin()?'<button class="button primary small" data-action="new-referee-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Full-time score","Status","Submitted"],rows,"No referee reports are available.")+'</section>';
   }
   function renderCommissioner() {
     const rows=state.match_commissioner_reports.map(r=>{const m=byId(state.matches,r.match_id),n=m?matchNames(m):{};return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(r.status)+'</td><td>'+safeDate(r.submitted_at||r.created_at)+'</td></tr>';});
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match commissioner reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Venue, security, team administration and official observations</p></div></div>'+(hasRole("match_commissioner")||isAdmin()?'<button class="button primary small" data-action="new-commissioner-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Status","Submitted"],rows,"No commissioner reports are available.")+'</section>';
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match commissioner reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Venue, security, team administration and official observations</p></div></div>'+(hasRole("match_commissioner")||isGlobalAdmin()?'<button class="button primary small" data-action="new-commissioner-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Status","Submitted"],rows,"No commissioner reports are available.")+'</section>';
   }
   function renderIncidents() {
     const rows=state.match_incidents.map(r=>{const m=byId(state.matches,r.match_id),n=m?matchNames(m):{};return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(r.incident_type.replaceAll("_"," "))+'</td><td>'+esc(r.minute??"—")+'</td><td>'+esc(r.severity)+'</td><td>'+statusPill(r.disciplinary_status)+'</td><td>'+esc(r.description)+'</td></tr>';});
@@ -188,7 +188,7 @@
       ...state.match_commissioner_reports.map(r=>({type:"commissioner",record:r,match:byId(state.matches,r.match_id)})),
       ...state.team_sheets.map(r=>({type:"team_sheet",record:r,match:byId(state.matches,r.match_id)}))
     ].sort((a,b)=>new Date(b.record.created_at)-new Date(a.record.created_at));
-    const rows=items.map(x=>{const n=x.match?matchNames(x.match):{};const label=x.type==="team_sheet"?"Team sheet":x.type==="referee"?"Referee report":"Commissioner report";return '<tr><td class="td-strong">'+label+'</td><td>'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(x.record.created_at)+'</td><td>'+statusPill(x.record.status)+'</td><td>'+(x.record.status==="submitted"||x.record.status==="draft"?'<button class="button light small" data-action="review-record" data-type="'+x.type+'" data-id="'+x.record.id+'" data-match="'+x.record.match_id+'">Review</button>':"—")+'</td></tr>';});
+    const rows=items.map(x=>{const n=x.match?matchNames(x.match):{};const label=x.type==="team_sheet"?"Team sheet":x.type==="referee"?"Referee report":"Commissioner report";return '<tr><td class="td-strong">'+label+'</td><td>'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(x.record.created_at)+'</td><td>'+statusPill(x.record.status)+'</td><td>'+(isAdmin()&&x.record.status==="submitted"?'<button class="button light small" data-action="review-record" data-type="'+x.type+'" data-id="'+x.record.id+'" data-match="'+x.record.match_id+'">Review</button>':"—")+'</td></tr>';});
     return '<section class="table-panel"><div class="table-head"><div><h3>Submission review</h3><p class="muted" style="font-size:10px;margin:4px 0 0">A review decision is recorded separately for traceability</p></div></div>'+table(["Record type","Fixture","Created","Current status","Action"],rows,"No reports or team sheets are awaiting review.")+'</section>';
   }
   function renderAudit() {
@@ -244,23 +244,39 @@
     const clubs=state.clubs.filter(c=>clubIds.includes(c.id));
     const relevantMatches=state.matches.filter(m=>clubs.some(c=>c.id===m.home_club_id||c.id===m.away_club_id)&&!["cancelled","completed","abandoned"].includes(m.status));
     if(!relevantMatches.length){toast("No eligible scheduled matches are visible for this club or role.","error");return;}
-    const players=state.players.filter(p=>clubIds.includes(p.club_id)&&p.is_active);
-    if(!players.length){toast("No active players are registered for this club yet.","error");return;}
-    openModal("Prepare electronic team sheet","Select exactly 11 starting players and any substitutes. The submission is saved to the selected match.",modalForm("team-sheet-form",
+    const allPlayers=state.players.filter(p=>clubIds.includes(p.club_id)&&p.is_active);
+    if(!allPlayers.length){toast("No active players are registered for this club yet.","error");return;}
+    openModal("Prepare electronic team sheet","Select exactly 11 starting players and any substitutes. Only players registered to the selected club are offered.",modalForm("team-sheet-form",
       '<div class="form-grid"><div class="field full"><label>Match<select name="match_id" id="sheet-match" required><option value="">Select match</option>'+options(relevantMatches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
-      '<div class="field full"><label>Representing club<select name="club_id" required><option value="">Select club</option>'+options(clubs)+'</select></label></div>'+
-      '<div class="field full"><label>Starting XI <small>Hold Ctrl (or tap multiple items on mobile) to select exactly 11 players.</small><select name="starting_players" multiple size="8" required>'+options(players,"id",p=>(p.shirt_number?"#"+p.shirt_number+" · ":"")+p.full_name)+'</select></label></div>'+
-      '<div class="field full"><label>Substitutes <small>Optional · select up to 12 players.</small><select name="sub_players" multiple size="6">'+options(players,"id",p=>(p.shirt_number?"#"+p.shirt_number+" · ":"")+p.full_name)+'</select></label></div>'+
+      '<div class="field full"><label>Representing club<select name="club_id" id="sheet-club" required><option value="">Select club</option>'+options(clubs)+'</select></label></div>'+
+      '<div class="field full"><label>Starting XI <small>Select exactly 11 players.</small><select name="starting_players" id="sheet-starting" multiple size="8" required></select></label></div>'+
+      '<div class="field full"><label>Substitutes <small>Optional · select up to 12 players.</small><select name="sub_players" id="sheet-subs" multiple size="6"></select></label></div>'+
       '<div class="field full"><label>Submission note<textarea name="notes" maxlength="1500" placeholder="Optional note for the match officials"></textarea></label></div></div>'));
-    $("#sheet-match")?.addEventListener("change",()=>{const m=byId(state.matches,$("#sheet-match").value);if(m){const clubSel=$('#team-sheet-form [name="club_id"]');[...clubSel.options].forEach(o=>{if(o.value)o.disabled=!(o.value===m.home_club_id||o.value===m.away_club_id);});if(clubSel.selectedOptions[0]?.disabled)clubSel.value="";}});
+    const clubSel=$("#sheet-club"),startSel=$("#sheet-starting"),subSel=$("#sheet-subs");
+    function refreshPlayerOptions(){
+      const selectedStart=[...startSel.selectedOptions].map(o=>o.value),selectedSubs=[...subSel.selectedOptions].map(o=>o.value);
+      const clubPlayers=allPlayers.filter(p=>p.club_id===clubSel.value);
+      const markup=options(clubPlayers,"id",p=>(p.shirt_number?"#"+p.shirt_number+" · ":"")+p.full_name);
+      startSel.innerHTML=markup;subSel.innerHTML=markup;
+      [...startSel.options].forEach(o=>o.selected=selectedStart.includes(o.value));
+      [...subSel.options].forEach(o=>o.selected=selectedSubs.includes(o.value));
+    }
+    clubSel.addEventListener("change",refreshPlayerOptions);
+    $("#sheet-match")?.addEventListener("change",()=>{
+      const m=byId(state.matches,$("#sheet-match").value);
+      if(m){
+        [...clubSel.options].forEach(o=>{if(o.value)o.disabled=!(o.value===m.home_club_id||o.value===m.away_club_id);});
+        if(clubSel.selectedOptions[0]?.disabled){clubSel.value="";refreshPlayerOptions();}
+      } else [...clubSel.options].forEach(o=>o.disabled=false);
+    });
   }
   function reportMatchOptions(role) {
     const matches=(role==="referee"||role==="commissioner")?assignedMatches(role):state.matches;
     return options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);});
   }
   function newRefereeReport() {
-    const matches=assignedMatches("referee");
-    if(!hasRole("referee")&&!isAdmin()){toast("You do not have the referee role.","error");return;}
+    const matches=isGlobalAdmin()?state.matches:assignedMatches("referee");
+    if(!hasRole("referee")&&!isGlobalAdmin()){toast("You do not have the referee role.","error");return;}
     if(!matches.length){toast("No matches are assigned to this referee account.","error");return;}
     const dt=new Date();dt.setMinutes(dt.getMinutes()-dt.getTimezoneOffset());const nowLocal=dt.toISOString().slice(0,16);
     openModal("Submit referee match report","Enter the verified match outcome and key referee observations.",modalForm("referee-form",
@@ -274,8 +290,8 @@
       '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>'));
   }
   function newCommissionerReport() {
-    const matches=assignedMatches("commissioner");
-    if(!hasRole("match_commissioner")&&!isAdmin()){toast("You do not have the match commissioner role.","error");return;}
+    const matches=isGlobalAdmin()?state.matches:assignedMatches("commissioner");
+    if(!hasRole("match_commissioner")&&!isGlobalAdmin()){toast("You do not have the match commissioner role.","error");return;}
     if(!matches.length){toast("No matches are assigned to this commissioner account.","error");return;}
     openModal("Submit match commissioner report","Record match organisation, safety, venue and officials' performance.",modalForm("commissioner-form",
       '<div class="form-grid"><div class="field full"><label>Assigned match<select name="match_id" required><option value="">Select match</option>'+options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
@@ -289,7 +305,9 @@
       '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>'));
   }
   function newIncident() {
-    const matches=state.matches.filter(m=>hasRole("referee")?m.referee_user_id===state.user.id:hasRole("match_commissioner")?m.commissioner_user_id===state.user.id:true);
+    const allowed=hasRole("referee")||hasRole("match_commissioner")||isAdmin();
+    if(!allowed){toast("Your role cannot report match incidents.","error");return;}
+    const matches=isAdmin()?state.matches:state.matches.filter(m=>(hasRole("referee")&&m.referee_user_id===state.user.id)||(hasRole("match_commissioner")&&m.commissioner_user_id===state.user.id));
     if(!matches.length){toast("No eligible assigned matches were found.","error");return;}
     openModal("Log match incident","Record a verified incident linked to a match.",modalForm("incident-form",
       '<div class="form-grid"><div class="field full"><label>Match<select name="match_id" required><option value="">Select match</option>'+options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
