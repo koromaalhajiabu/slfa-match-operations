@@ -209,13 +209,18 @@
     return state.matches.filter(m=>role==="referee"?m.referee_user_id===state.user.id:m.commissioner_user_id===state.user.id);
   }
   function renderReferee() {
-    const reports=state.referee_reports;
-    const rows=reports.map(r=>{const m=byId(state.matches,r.match_id),n=m?matchNames(m):{};return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+(r.full_time_home_score??"—")+' : '+(r.full_time_away_score??"—")+'</td><td>'+statusPill(r.status)+'</td><td>'+safeDate(r.submitted_at||r.created_at)+'</td></tr>';});
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Referee match reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Submission is permitted for the referee assigned to the match</p></div></div>'+(hasRole("referee")||isGlobalAdmin()?'<button class="button primary small" data-action="new-referee-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Full-time score","Status","Submitted"],rows,"No referee reports are available.")+'</section>';
+    const rows=state.referee_reports.map(r=>{
+      const m=byId(state.matches,r.match_id),n=m?matchNames(m):{},edit=r.status==="returned"&&(isGlobalAdmin()||r.submitted_by===state.user.id);
+      return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+(r.full_time_home_score??"—")+' : '+(r.full_time_away_score??"—")+'</td><td>'+statusPill(r.status)+(r.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(r.submitted_at||r.created_at)+'</td><td>'+(edit?'<button class="button light small" data-action="edit-referee-report" data-id="'+r.id+'">Correct / resubmit</button>':"—")+'</td></tr>';
+    });
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Referee match reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Assigned referee submission, returned corrections and evidence records</p></div></div>'+(hasRole("referee")||isGlobalAdmin()?'<button class="button primary small" data-action="new-referee-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Full-time score","Status","Submitted","Action"],rows,"No referee reports are available.")+'</section>';
   }
   function renderCommissioner() {
-    const rows=state.match_commissioner_reports.map(r=>{const m=byId(state.matches,r.match_id),n=m?matchNames(m):{};return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(r.status)+'</td><td>'+safeDate(r.submitted_at||r.created_at)+'</td></tr>';});
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match commissioner reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Venue, security, team administration and official observations</p></div></div>'+(hasRole("match_commissioner")||isGlobalAdmin()?'<button class="button primary small" data-action="new-commissioner-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Status","Submitted"],rows,"No commissioner reports are available.")+'</section>';
+    const rows=state.match_commissioner_reports.map(r=>{
+      const m=byId(state.matches,r.match_id),n=m?matchNames(m):{},edit=r.status==="returned"&&(isGlobalAdmin()||r.submitted_by===state.user.id);
+      return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+safeDate(m?.kickoff_at)+'</td><td>'+statusPill(r.status)+(r.is_late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(r.submitted_at||r.created_at)+'</td><td>'+(edit?'<button class="button light small" data-action="edit-commissioner-report" data-id="'+r.id+'">Correct / resubmit</button>':"—")+'</td></tr>';
+    });
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match commissioner reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Venue, safety, administration and official observations</p></div></div>'+(hasRole("match_commissioner")||isGlobalAdmin()?'<button class="button primary small" data-action="new-commissioner-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Status","Submitted","Action"],rows,"No commissioner reports are available.")+'</section>';
   }
   function renderIncidents() {
     const rows=state.match_incidents.map(r=>{const m=byId(state.matches,r.match_id),n=m?matchNames(m):{};return '<tr><td class="td-strong">'+esc(n.home||"Fixture")+' vs '+esc(n.away||"")+'</td><td>'+esc(r.incident_type.replaceAll("_"," "))+'</td><td>'+esc(r.minute??"—")+'</td><td>'+esc(r.severity)+'</td><td>'+statusPill(r.disciplinary_status)+'</td><td>'+esc(r.description)+'</td></tr>';});
@@ -537,36 +542,50 @@
     const matches=(role==="referee"||role==="commissioner")?assignedMatches(role):state.matches;
     return options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);});
   }
-  function newRefereeReport() {
-    const matches=isGlobalAdmin()?state.matches:assignedMatches("referee");
-    if(!hasRole("referee")&&!isGlobalAdmin()){toast("You do not have the referee role.","error");return;}
+  function newRefereeReport(reportId=null) {
+    const existing=reportId?byId(state.referee_reports,reportId):null;
+    if(existing&&existing.status!=="returned"){toast("Only returned referee reports can be edited.","error");return;}
+    if(existing&&!isGlobalAdmin()&&existing.submitted_by!==state.user.id){toast("Only the submitting referee can correct this report.","error");return;}
+    const matches=existing?state.matches.filter(m=>m.id===existing.match_id):(isGlobalAdmin()?state.matches:assignedMatches("referee"));
+    if(!existing&&!hasRole("referee")&&!isGlobalAdmin()){toast("You do not have the referee role.","error");return;}
     if(!matches.length){toast("No matches are assigned to this referee account.","error");return;}
-    const dt=new Date();dt.setMinutes(dt.getMinutes()-dt.getTimezoneOffset());const nowLocal=dt.toISOString().slice(0,16);
-    openModal("Submit referee match report","Enter the verified match outcome and key referee observations.",modalForm("referee-form",
+    const localValue=v=>{if(!v)return"";const d=new Date(v);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);};
+    const markup=(existing?'<input type="hidden" name="report_id" value="'+existing.id+'">':"")+
       '<div class="form-grid"><div class="field full"><label>Assigned match<select name="match_id" required><option value="">Select match</option>'+options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
-      field("Actual kick-off","actual_kickoff_at","datetime-local",'value="'+nowLocal+'"')+
-      field("Actual full-time","actual_fulltime_at","datetime-local","")+
-      field("Half-time home score","half_time_home_score","number",'min="0" step="1"')+field("Half-time away score","half_time_away_score","number",'min="0" step="1"')+
-      field("Full-time home score","full_time_home_score","number",'min="0" step="1" required')+field("Full-time away score","full_time_away_score","number",'min="0" step="1" required')+
-      '<div class="field full"><label>Match summary<textarea name="match_summary" maxlength="5000" placeholder="Goals, substitutions and significant events…"></textarea></label></div>'+
-      '<div class="field full"><label>Referee observations<textarea name="referee_observations" maxlength="5000" placeholder="Disciplinary actions, incidents and other official observations…"></textarea></label></div>'+
-      '<div class="field full"><label>Late submission explanation <small>Required when the configured deadline has passed.</small><textarea name="late_reason" maxlength="1000" placeholder="Explain why this report is late, if applicable."></textarea></label></div>'+
-      '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>'));
+      field("Actual kick-off","actual_kickoff_at","datetime-local",existing?'value="'+localValue(existing.actual_kickoff_at)+'"':"")+
+      field("Actual full-time","actual_fulltime_at","datetime-local",existing?'value="'+localValue(existing.actual_fulltime_at)+'"':"")+
+      field("Half-time home score","half_time_home_score","number",'min="0" step="1" value="'+(existing?.half_time_home_score??"")+'"')+
+      field("Half-time away score","half_time_away_score","number",'min="0" step="1" value="'+(existing?.half_time_away_score??"")+'"')+
+      field("Full-time home score","full_time_home_score","number",'min="0" step="1" required value="'+(existing?.full_time_home_score??"")+'"')+
+      field("Full-time away score","full_time_away_score","number",'min="0" step="1" required value="'+(existing?.full_time_away_score??"")+'"')+
+      '<div class="field full"><label>Match summary<textarea name="match_summary" maxlength="5000">'+esc(existing?.match_summary||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Referee observations<textarea name="referee_observations" maxlength="5000">'+esc(existing?.referee_observations||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Late submission explanation <small>Required when the configured deadline has passed.</small><textarea name="late_reason" maxlength="1000">'+esc(existing?.late_reason||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>';
+    openModal(existing?"Correct returned referee report":"Submit referee match report",existing?"Update the report and resubmit it for administrative review.":"Enter the verified match outcome and key referee observations.",modalForm("referee-form",markup));
+    if(existing)$("#referee-form").elements.match_id.value=existing.match_id;
   }
-  function newCommissionerReport() {
-    const matches=isGlobalAdmin()?state.matches:assignedMatches("commissioner");
-    if(!hasRole("match_commissioner")&&!isGlobalAdmin()){toast("You do not have the match commissioner role.","error");return;}
+  function newCommissionerReport(reportId=null) {
+    const existing=reportId?byId(state.match_commissioner_reports,reportId):null;
+    if(existing&&existing.status!=="returned"){toast("Only returned commissioner reports can be edited.","error");return;}
+    if(existing&&!isGlobalAdmin()&&existing.submitted_by!==state.user.id){toast("Only the submitting commissioner can correct this report.","error");return;}
+    const matches=existing?state.matches.filter(m=>m.id===existing.match_id):(isGlobalAdmin()?state.matches:assignedMatches("commissioner"));
+    if(!existing&&!hasRole("match_commissioner")&&!isGlobalAdmin()){toast("You do not have the match commissioner role.","error");return;}
     if(!matches.length){toast("No matches are assigned to this commissioner account.","error");return;}
-    openModal("Submit match commissioner report","Record match organisation, safety, venue and officials' performance.",modalForm("commissioner-form",
+    const localValue=v=>{if(!v)return"";const d=new Date(v);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);};
+    const markup=(existing?'<input type="hidden" name="report_id" value="'+existing.id+'">':"")+
       '<div class="form-grid"><div class="field full"><label>Assigned match<select name="match_id" required><option value="">Select match</option>'+options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
-      field("Arrival time","arrival_time","datetime-local","")+
-      '<div class="field full"><label>Pre-match inspection<textarea name="inspection_notes" maxlength="5000"></textarea></label></div>'+
-      '<div class="field full"><label>Security and safety<textarea name="security_notes" maxlength="5000"></textarea></label></div>'+
-      '<div class="field full"><label>Crowd and facilities<textarea name="crowd_and_facility_notes" maxlength="5000"></textarea></label></div>'+
-      '<div class="field full"><label>Team administration<textarea name="team_administration_notes" maxlength="5000"></textarea></label></div>'+
-      '<div class="field full"><label>Officials’ performance<textarea name="officials_performance_notes" maxlength="5000"></textarea></label></div>'+
-      '<div class="field full"><label>General observations<textarea name="general_observations" maxlength="5000"></textarea></label></div>'+
-      '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>'));
+      field("Arrival time","arrival_time","datetime-local",existing?'value="'+localValue(existing.arrival_time)+'"':"")+
+      '<div class="field full"><label>Pre-match inspection<textarea name="inspection_notes" maxlength="5000">'+esc(existing?.inspection_notes||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Security and safety<textarea name="security_notes" maxlength="5000">'+esc(existing?.security_notes||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Crowd and facilities<textarea name="crowd_and_facility_notes" maxlength="5000">'+esc(existing?.crowd_and_facility_notes||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Team administration<textarea name="team_administration_notes" maxlength="5000">'+esc(existing?.team_administration_notes||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Officials’ performance<textarea name="officials_performance_notes" maxlength="5000">'+esc(existing?.officials_performance_notes||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>General observations<textarea name="general_observations" maxlength="5000">'+esc(existing?.general_observations||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Late submission explanation <small>Required when the configured deadline has passed.</small><textarea name="late_reason" maxlength="1000">'+esc(existing?.late_reason||"")+'</textarea></label></div>'+
+      '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>';
+    openModal(existing?"Correct returned commissioner report":"Submit match commissioner report",existing?"Update the report and resubmit it for administrative review.":"Record match organisation, safety, venue and officials’ performance.",modalForm("commissioner-form",markup));
+    if(existing)$("#commissioner-form").elements.match_id.value=existing.match_id;
   }
   function newIncident() {
     const allowed=hasRole("referee")||hasRole("match_commissioner")||isAdmin();
@@ -680,15 +699,25 @@
       if(file?.size){try{await saveAttachment(data.match_id,"team_sheet",file,{clubId:data.club_id});}catch(e){toast("Team sheet submitted, but evidence upload failed: "+errorMessage(e),"error");}}
       toast(data.team_sheet_id?"Corrected team sheet resubmitted.":"Electronic team sheet submitted.");
     } else if(form.id==="referee-form") {
-      const payload={match_id:data.match_id,submitted_by:state.user.id,status:"submitted",actual_kickoff_at:dt(data.actual_kickoff_at),actual_fulltime_at:dt(data.actual_fulltime_at),half_time_home_score:num(data.half_time_home_score),half_time_away_score:num(data.half_time_away_score),full_time_home_score:num(data.full_time_home_score),full_time_away_score:num(data.full_time_away_score),match_summary:data.match_summary||null,referee_observations:data.referee_observations||null,late_reason:data.late_reason?.trim()||null,submitted_at:new Date().toISOString()};
-      const {error}=await db.from("referee_reports").insert(payload);if(error)throw error;
+      const payload={match_id:data.match_id,status:"submitted",actual_kickoff_at:dt(data.actual_kickoff_at),actual_fulltime_at:dt(data.actual_fulltime_at),half_time_home_score:num(data.half_time_home_score),half_time_away_score:num(data.half_time_away_score),full_time_home_score:num(data.full_time_home_score),full_time_away_score:num(data.full_time_away_score),match_summary:data.match_summary||null,referee_observations:data.referee_observations||null,late_reason:data.late_reason?.trim()||null,submitted_at:new Date().toISOString(),reviewed_by:null,reviewed_at:null};
+      if(data.report_id) {
+        const current=byId(state.referee_reports,data.report_id);if(!current||current.status!=="returned"||(!isGlobalAdmin()&&current.submitted_by!==state.user.id))throw new Error("This referee report is not open for correction by your account.");
+        const {error}=await db.from("referee_reports").update(payload).eq("id",data.report_id);if(error)throw error;
+      } else {
+        const {error}=await db.from("referee_reports").insert({...payload,submitted_by:state.user.id});if(error)throw error;
+      }
       if(file?.size){try{await saveAttachment(data.match_id,"referee",file);}catch(e){toast("Report submitted, but attachment failed: "+errorMessage(e),"error");}}
-      toast("Referee report submitted.");
+      toast(data.report_id?"Corrected referee report resubmitted.":"Referee report submitted.");
     } else if(form.id==="commissioner-form") {
-      const payload={match_id:data.match_id,submitted_by:state.user.id,status:"submitted",arrival_time:dt(data.arrival_time),inspection_notes:data.inspection_notes||null,security_notes:data.security_notes||null,crowd_and_facility_notes:data.crowd_and_facility_notes||null,team_administration_notes:data.team_administration_notes||null,officials_performance_notes:data.officials_performance_notes||null,general_observations:data.general_observations||null,late_reason:data.late_reason?.trim()||null,submitted_at:new Date().toISOString()};
-      const {error}=await db.from("match_commissioner_reports").insert(payload);if(error)throw error;
+      const payload={match_id:data.match_id,status:"submitted",arrival_time:dt(data.arrival_time),inspection_notes:data.inspection_notes||null,security_notes:data.security_notes||null,crowd_and_facility_notes:data.crowd_and_facility_notes||null,team_administration_notes:data.team_administration_notes||null,officials_performance_notes:data.officials_performance_notes||null,general_observations:data.general_observations||null,late_reason:data.late_reason?.trim()||null,submitted_at:new Date().toISOString(),reviewed_by:null,reviewed_at:null};
+      if(data.report_id) {
+        const current=byId(state.match_commissioner_reports,data.report_id);if(!current||current.status!=="returned"||(!isGlobalAdmin()&&current.submitted_by!==state.user.id))throw new Error("This commissioner report is not open for correction by your account.");
+        const {error}=await db.from("match_commissioner_reports").update(payload).eq("id",data.report_id);if(error)throw error;
+      } else {
+        const {error}=await db.from("match_commissioner_reports").insert({...payload,submitted_by:state.user.id});if(error)throw error;
+      }
       if(file?.size){try{await saveAttachment(data.match_id,"commissioner",file);}catch(e){toast("Report submitted, but attachment failed: "+errorMessage(e),"error");}}
-      toast("Commissioner report submitted.");
+      toast(data.report_id?"Corrected commissioner report resubmitted.":"Commissioner report submitted.");
     } else if(form.id==="incident-form") {
       const m=byId(state.matches,data.match_id);
       const roleSource=data.source_report;
@@ -761,7 +790,7 @@
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="new-commissioner-report")newCommissionerReport();if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
