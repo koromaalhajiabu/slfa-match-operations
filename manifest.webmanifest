@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "SLFA Match Operations",
+  "short_name": "SLFA Match Ops",
+  "description": "Official SLFA electronic team sheets, match officials and match reporting.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#101c2d",
+  "theme_color": "#101c2d",
+  "categories": ["business", "productivity", "sports"],
+  "icons": [
+    { "src": "icons/slfa-icon.svg", "sizes": "192x192 512x512", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
