@@ -58,7 +58,7 @@
   }
   function showAppShell() {
     $("#boot").hidden=true; $("#auth-screen").hidden=true; $("#app-shell").hidden=false; $("#pending-access").hidden=true; if($("#maintenance-screen"))$("#maintenance-screen").hidden=true;
-    $("#user-label").textContent = state.user.email || "Account";
+    $("#user-label").textContent = state.activeMembership?.display_name || state.user.email || "Account";
     $("#user-avatar").textContent = (state.user.email || "U").slice(0,1).toUpperCase();
     $("#today-label").textContent = today();
     $("#role-label").textContent = roleNames().join(" · ");
@@ -175,9 +175,23 @@ function showMaintenanceScreen() {
 
   function renderNav() {
     const roles = state.memberships.map(m=>m.role);
-    $("#main-nav").innerHTML = navItems.filter(([key,icon,label,allowed])=>allowed.some(r=>roles.includes(r))).map(([key,icon,label]) =>
+    const visible = navItems.filter(([key,icon,label,allowed])=>allowed.some(r=>roles.includes(r)));
+    const links = items => items.map(([key,icon,label]) =>
       '<button class="nav-link '+(state.page===key?'active':'')+'" data-page="'+key+'"><span class="nav-icon">'+icon+'</span><span>'+label+'</span></button>'
     ).join("");
+    if (roles.includes("developer")) {
+      $("#main-nav").innerHTML = '<div class="nav-group"><div class="nav-group-label">TECHNICAL</div>'+links(visible)+'</div>';
+      return;
+    }
+    if (roles.includes("super_admin") || roles.includes("slfa_admin")) {
+      const groups = [["OVERVIEW",["admin","dashboard","command"]],["COMPETITION SETUP",["competitions","clubs","players","matches"]],["MATCHDAY WORKFLOWS",["teamSheets","referee","commissioner","incidents","review","compliance"]],["GOVERNANCE",["access","audit","notifications"]]];
+      $("#main-nav").innerHTML = groups.map(([heading,keys]) => {
+        const items = visible.filter(item=>keys.includes(item[0]));
+        return items.length ? '<div class="nav-group"><div class="nav-group-label">'+heading+'</div>'+links(items)+'</div>' : "";
+      }).join("");
+      return;
+    }
+    $("#main-nav").innerHTML = '<div class="nav-group"><div class="nav-group-label">MY WORKSPACE</div>'+links(visible)+'</div>';
   }
   const pageMeta = {
     admin:["SLFA ADMINISTRATION","Administration","Manage competitions, clubs, fixtures, officials, team sheets, reports and disciplinary workflows."],
@@ -196,7 +210,7 @@ function showMaintenanceScreen() {
     notifications:["COMMUNICATIONS","Notifications","Delivery history, email, SMS and browser notification preferences."],
     audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."],
     access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."],
-    developer:["TECHNICAL CONTROL","Developer maintenance","Technical maintenance links and release controls for the Koroma Leone Tech maintainer."]
+    developer:["FIRST-TIME SETUP","SLFA onboarding","Invite the Association’s first Super Admin. Technical tools are kept separate below."]
   };
   function renderPage(page) {
     if (hasRole("developer")) page="developer";
@@ -362,7 +376,7 @@ function showMaintenanceScreen() {
     ];
     const cards=items.map(x=>'<button class="admin-module" data-page="'+x.page+'"><span class="admin-module-icon">'+x.icon+'</span><span class="admin-module-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.desc)+'</small></span><span class="admin-module-arrow">→</span></button>').join("");
     const setupNotice=state.competitions.length===0
-      ?'<div class="admin-setup-alert"><strong>Initial setup required</strong><p>No competition records exist yet. Start by registering the official SLFA competitions. Then add clubs, venues, fixtures and operational users.</p><button class="button primary small" data-action="new-competition">＋ Register first competition</button></div>'
+      ?'<div class="admin-setup-alert"><strong>Start here — complete the initial SLFA setup</strong><p>Follow this order to prepare the workspace for matchday operations.</p><div class="admin-setup-steps"><button class="button primary small" data-page="competitions">1. Register competitions</button><button class="button light small" data-page="clubs">2. Add clubs and venues</button><button class="button light small" data-page="matches">3. Schedule fixtures</button>'+(superAdmin?'<button class="button light small" data-page="access">4. Invite officials and staff</button>':'<span class="fine-print">Ask the SLFA Super Admin to invite staff and officials.</span>')+'</div></div>'
       :"";
     const accessPanel=superAdmin
       ?'<section class="panel"><div class="panel-head"><div><h3>User and role administration</h3><p>Invite SLFA administrators, competition administrators, club managers, referees and Match Commissioners.</p></div><button class="button primary small" data-page="access">Manage accounts →</button></div><p class="muted">Only the SLFA Super Admin can grant, change or disable operational roles. Koroma Leone Tech developer access remains separate.</p></section>'
@@ -597,23 +611,27 @@ function showMaintenanceScreen() {
 
   function openSLFAInvitation() {
     const developer=hasRole("developer"),superAdmin=hasRole("super_admin");
-    if(!developer&&!superAdmin){toast("Only the system developer can bootstrap the first Super Admin. After that, the Super Admin manages invitations.","error");return;}
+    if(!developer&&!superAdmin){toast("Only the developer can invite the first Super Admin. After setup, the Super Admin manages user invitations.","error");return;}
     const activeSuperAdmins=(state.all_memberships||[]).filter(m=>m.is_active&&m.role==="super_admin");
-    if(developer&&activeSuperAdmins.length){toast("The first SLFA Super Admin has already been provisioned. Further invitations belong to the SLFA Super Admin.","error");return;}
-    const roleOptions=developer
-      ?'<option value="super_admin" selected>SLFA Super Admin (first administrator)</option>'
-      :'<option value="slfa_admin">SLFA Administrator</option><option value="super_admin">SLFA Super Admin</option><option value="competition_admin">Competition Administrator</option><option value="club_manager">Club Manager</option><option value="referee">Referee</option><option value="match_commissioner">Match Commissioner</option><option value="read_only_auditor">Read-only Auditor</option>';
+    if(developer&&activeSuperAdmins.length){toast("The first Super Admin has already been created. Further invitations are managed by the SLFA Super Admin.","error");return;}
+    const roleField=developer
+      ?'<input type="hidden" name="role" value="super_admin"><div class="invite-role-summary"><span>Access role</span><strong>SLFA Super Admin</strong><small>Global administration across the SLFA workspace</small></div>'
+      :'<div class="field full"><label>Access role<select name="role" required><option value="slfa_admin">SLFA Administrator</option><option value="super_admin">SLFA Super Admin</option><option value="competition_admin">Competition Administrator</option><option value="club_manager">Club Manager</option><option value="referee">Referee</option><option value="match_commissioner">Match Commissioner</option><option value="read_only_auditor">Read-only Auditor</option></select></label></div>';
+    const scopeFields=developer?"":
+      '<div class="field"><label>Competition scope<select name="competition_id"><option value="">Global / not applicable</option>'+options(state.competitions)+'</select></label></div>'+
+      '<div class="field"><label>Club scope<select name="club_id"><option value="">Not applicable</option>'+options(state.clubs)+'</select></label></div>';
     const body='<div class="form-grid">'+
-      field("Administrator / user full name","display_name","text",'required maxlength="150" placeholder="Full name"')+
-      field("Email address for invitation","email","email",'required maxlength="254" autocomplete="email" placeholder="Official email address"')+
-      '<div class="field full"><label>Access role<select name="role" required>'+roleOptions+'</select></label></div>'+
-      '<div class="field"><label>Competition scope (where applicable)<select name="competition_id"><option value="">Global / not applicable</option>'+options(state.competitions)+'</select></label></div>'+
-      '<div class="field"><label>Club scope (for Club Managers)<select name="club_id"><option value="">Not applicable</option>'+options(state.clubs)+'</select></label></div>'+
-      '<div class="field full"><p class="invite-security-note">The invitation is sent by Supabase Auth. The account receives its role through a protected server-side operation. No password is created or shown to the inviter. The recipient sets their own password through the invitation email.</p></div>'+
+      field("Full name","display_name","text",'required maxlength="150" autocomplete="name" placeholder="Administrator full name"')+
+      field("Official email address","email","email",'required maxlength="254" autocomplete="email" placeholder="Official email address"')+
+      roleField+scopeFields+
+      '<div class="field full"><p class="invite-security-note">'+(developer?"The recipient receives a secure invitation to this SLFA application. They create their own password; you never set or see it. After setup, the Super Admin opens the SLFA Administration workspace.":"The recipient receives a secure invitation and creates their own password. Assign only the role and scope required for their duties.")+'</p></div>'+
       '</div>';
-    openModal(developer?"Provision the first SLFA Super Admin":"Invite SLFA user",
-      developer?"This one-time bootstrap creates the first Super Admin membership. Your Koroma Leone Tech developer identity remains separate.":"Invite an approved SLFA user and assign the correct operational role and scope.",
-      modalForm("admin-invite-form",body,developer?"Invite first Super Admin":"Send invitation"));
+    openModal(developer?"Invite the first SLFA Super Admin":"Invite SLFA user",developer?"Enter the first administrator’s name and official email. This creates the SLFA’s initial management account.":"Invite a staff member and assign the correct SLFA role.",modalForm("admin-invite-form",body,developer?"Send Super Admin invitation":"Send invitation"));
+  }
+
+  function openInvitePasswordSetup() {
+    const body='<div class="form-grid">'+field("Create password","password","password",'required minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"')+field("Confirm password","confirm_password","password",'required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Enter the same password again"')+'<div class="field full"><p class="invite-security-note">Your invitation has been verified. Create a private password for future sign-ins. Do not share it with the SLFA or Koroma Leone Tech.</p></div></div>';
+    openModal("Complete your SLFA account","Set your password before continuing to the SLFA administration workspace.",modalForm("invite-password-form",body,"Save password"));
   }
 
   function newNotificationPreferences() {
@@ -745,10 +763,13 @@ function showMaintenanceScreen() {
     const p=state.provider_status||{};
     const activeSuperAdmins=(state.all_memberships||[]).filter(m=>m.is_active&&m.role==="super_admin").length;
     const adminAccounts=(state.all_memberships||[]).filter(m=>m.is_active&&["super_admin","slfa_admin","competition_admin"].includes(m.role)).length;
-    return '<section class="panel admin-bootstrap-panel"><div class="panel-head"><div><h3>SLFA administrator onboarding</h3><p>Set up the first SLFA Super Admin account. This is the first-login step for the Association.</p></div>'+statusPill(activeSuperAdmins?"admin provisioned":"setup required")+'</div>'+
-      '<div class="admin-bootstrap-grid"><div><strong>'+activeSuperAdmins+'</strong><span>Active Super Admin account(s)</span></div><div><strong>'+adminAccounts+'</strong><span>Active administration account(s)</span></div><div><strong>'+(state.access_requests||[]).length+'</strong><span>Registered access requests</span></div></div>'+
-      (activeSuperAdmins?'<p class="invite-security-note">The first Super Admin already exists. The SLFA Super Admin now controls SLFA user invitations, role assignment and access revocation from Access Management. Your developer workspace remains separate from SLFA operations.</p>':'<p class="invite-security-note"><strong>You are signed in as the Koroma Leone Tech Developer.</strong> The SLFA management workspace is a separate role-based area. Invite the first SLFA Super Admin here. The recipient accepts the email invitation, sets a password, signs in at this same link and is taken directly to the SLFA Administration Workspace. The Super Admin can then invite SLFA administrators, competition administrators, club managers, referees and Match Commissioners.</p>')+
-      '<div class="table-actions">'+(activeSuperAdmins?'':'<button class="button primary" data-action="provision-slfa-admin">Invite first SLFA Super Admin</button>')+'</div></section>'+
+    return '<section class="panel admin-bootstrap-panel first-admin-card">'+
+      '<div class="first-admin-heading"><div><p class="eyebrow">SLFA FIRST-TIME SETUP</p><h2>'+(activeSuperAdmins?"SLFA administration is active":"Invite the first Super Admin")+'</h2><p>'+(activeSuperAdmins?"The Association has an active Super Admin. All operational user accounts are managed inside SLFA Access Management.":"One secure invitation starts the Association’s administration workspace.")+'</p></div>'+statusPill(activeSuperAdmins?"admin provisioned":"setup required")+'</div>'+
+      (activeSuperAdmins
+        ?'<p class="invite-security-note">The first Super Admin account is active. The Super Admin can invite SLFA administrators, competition administrators, club managers, referees, Match Commissioners and auditors from Access Management.</p>'
+        :'<ol class="first-admin-steps"><li><span>1</span><div><strong>Enter the administrator’s details</strong><small>Use their official name and email address.</small></div></li><li><span>2</span><div><strong>They accept the email invitation</strong><small>They create their own private password.</small></div></li><li><span>3</span><div><strong>They sign in to SLFA Match Operations</strong><small>The SLFA Administration workspace opens automatically.</small></div></li></ol><button class="button primary first-admin-cta" data-action="provision-slfa-admin">Invite first SLFA Super Admin</button><p class="fine-print">Your Koroma Leone Tech developer account remains separate. Do not share your developer password.</p>')+
+      '</section>'+
+      '<details class="developer-tools"><summary>Developer-only maintenance and technical tools</summary>'+
       '<div class="stats-grid">'+
       card("System state",esc(mode.toUpperCase()),esc(control.maintenance_message||"Global operational access state"),mode==="active"?"●":"!")+
       card("Current release",esc(control.current_version||"1.0.0"),"Version recorded in system controls","↻")+
@@ -789,7 +810,7 @@ function showMaintenanceScreen() {
       '<div class="dashboard-grid" style="margin-top:16px">'+
         '<section class="table-panel"><div class="table-head"><div><h3>Release history</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Registered and deployed software versions.</p></div></div>'+table(["Version","Release","Status","Recorded","Action"],releases,"No release records.")+'</section>'+
         '<section class="table-panel"><div class="table-head"><div><h3>Global control history</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Every freeze, suspension and reactivation.</p></div></div>'+table(["Time","Previous","New","Reason","Changed by"],controlEvents,"No global control changes.")+'</section>'+
-      '</div>';
+      '</div></details>';
   }
   function renderAccess() {
     if (!hasRole("super_admin")) return empty("Restricted area","Only the SLFA Super Admin can manage account access.");
