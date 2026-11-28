@@ -85,7 +85,12 @@ Deno.serve(async (req: Request) => {
     let invitationSent = false;
     if (!authUser) {
       const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-        data: { display_name: displayName, organisation: "Sierra Leone Football Association" },
+        redirectTo: "https://koromaalhajiabu.github.io/slfa-match-operations/",
+        data: {
+          display_name: displayName,
+          organisation: "Sierra Leone Football Association",
+          slfa_invitation_setup_required: true,
+        },
       });
       if (error || !data.user) {
         console.error("SLFA Auth invite failed", error);
