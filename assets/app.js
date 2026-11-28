@@ -616,7 +616,7 @@ function showMaintenanceScreen() {
     const body='<div class="form-grid">'+
       field("Official full name","official_name","text",'required maxlength="150" value="'+esc(membership?.display_name||state.user.email||"")+'"')+
       '<div class="field"><label>Official role<select name="official_role" required>'+roleOptions+'</select></label></div>'+
-      '<div class="field full"><label>Competition (optional)<select name="competition_id"><option value="">Association-wide</option>'+options(state.competitions)+'</select></label></div>'+
+      '<div class="field full"><label>Competition<select name="competition_id" '+(state.memberships.some(m=>["referee","match_commissioner"].includes(m.role)&&!m.competition_id)?"":"required")+'><option value="">'+(state.memberships.some(m=>["referee","match_commissioner"].includes(m.role)&&!m.competition_id)?"Association-wide":"Select your assigned competition")+'</option>'+options((()=>{const memberships=state.memberships.filter(m=>["referee","match_commissioner"].includes(m.role));const global=memberships.some(m=>!m.competition_id);const ids=memberships.map(m=>m.competition_id).filter(Boolean);return global?state.competitions:state.competitions.filter(c=>ids.includes(c.id));})())+'</select></label></div>'+
       field("Accreditation number","accreditation_number","text",'required maxlength="80"')+
       field("Issuing authority","issuing_authority","text",'required maxlength="150" placeholder="e.g. SLFA / CAF / FIFA"')+
       field("Date issued","issued_on","date","")+
@@ -1191,7 +1191,7 @@ function showMaintenanceScreen() {
     openModal("Register club","Add a club under an existing competition.",modalForm("club-form",
       '<div class="form-grid"><div class="field full"><label>Competition<select name="competition_id" required><option value="">Select competition</option>'+options(state.competitions)+'</select></label></div>'+
       field("Club name","name","text",'required maxlength="150"')+field("Short name","short_name","text",'maxlength="25" placeholder="Optional"')+
-      field("Contact email","contact_email","email",'placeholder="Optional"')+'<div class="field full"><label>Club crest (optional)<input type="file" name="crest_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"></label><small>PNG, JPG or WebP · maximum 2 MB. You can also add it later from the club directory.</small></div></div>'));
+      field("Contact email","contact_email","email",'placeholder="Optional"')+'<div class="field full"><label>Club crest (optional)<input type="file" name="crest_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label><small>Required for every new club. PNG, JPG or WebP · maximum 2 MB.</small></div></div>'));
   }
   function newMatch() {
     openModal("Schedule match","Create the fixture and assign match officials using their Supabase Auth user IDs.",modalForm("match-form",
