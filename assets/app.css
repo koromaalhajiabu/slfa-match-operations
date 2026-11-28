@@ -490,3 +490,11 @@ body:before{
 .page-heading .eyebrow:before{content:"";width:18px;height:4px;border-radius:4px;background:linear-gradient(90deg,#1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%)}
 .button.primary{background:linear-gradient(110deg,#168b32 0%,#087b65 52%,#075d9c 100%)}
 .button.primary:hover{background:linear-gradient(110deg,#116f29 0%,#086653 52%,#064d83 100%)}
+
+
+/* v1.9.0 electronic team-sheet verification */
+.verification-stamp{display:inline-block;margin:3px 0;color:#176b4c;font-size:9px;font-weight:750;line-height:1.5}
+#page-content .stats-grid{margin-bottom:14px}
+#page-content .access-actions{display:flex;flex-wrap:wrap;gap:5px}
+#page-content .access-actions .button{font-size:9px;padding:7px 9px}
+@media(max-width:720px){#page-content .access-actions{min-width:0}#page-content .table-wrap{overflow-x:auto}}
