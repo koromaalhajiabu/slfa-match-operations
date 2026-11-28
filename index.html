@@ -4,10 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101c2d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SLFA Match Ops">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/slfa-icon.svg">
+  <link rel="apple-touch-icon" href="icons/slfa-icon.svg">
   <meta name="description" content="SLFA Match Operations — electronic team sheets, match officials and match reporting.">
   <title>SLFA Match Operations</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="assets/app.css?v=1.10.1">
+  <link rel="stylesheet" href="assets/app.css?v=1.11.0">
 </head>
 <body>
   <div id="boot" class="boot-screen"><div class="boot-mark">SLFA</div><p>Loading Match Operations…</p></div>
@@ -28,6 +35,7 @@
           <label>Email address<input type="email" name="email" autocomplete="email" required placeholder="name@example.com"></label>
           <label>Password<input type="password" name="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
           <button class="button primary full" type="submit" id="auth-submit">Sign in</button>
+          <button class="button light full pwa-install-button" id="pwa-install-auth" type="button">＋ Install SLFA Match Operations</button>
         </form>
         <p class="auth-switch"><span id="auth-switch-copy">Access is invitation-only. Contact the SLFA Super Admin if you need an account.</span> <button class="text-button" id="auth-switch" type="button" hidden>Create account</button></p>
         <p class="fine-print">SLFA access is invitation-based. The first Super Admin is provisioned by the Koroma Leone Tech developer; that Super Admin then invites and manages SLFA users. Self-registration alone does not grant access.</p>
@@ -64,7 +72,8 @@
         <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Open menu">☰</button>
         <div class="topbar-context"><span class="topbar-kicker">SIERRA LEONE FOOTBALL ASSOCIATION</span><strong id="topbar-title">Match Operations</strong></div>
         <div class="topbar-actions">
-          <span class="live-indicator"><i></i> Connected</span>
+          <span class="live-indicator" id="pwa-network-status"><i></i> Connected</span>
+          <button class="button light small pwa-install-button" id="pwa-install-top" type="button">＋ Install app</button>
           <button class="button light small" id="refresh-button" type="button">↻ Refresh</button>
           <div class="user-chip"><span class="avatar" id="user-avatar">U</span><span><strong id="user-label">User</strong><small id="role-label">Member</small></span></div>
           <button class="icon-button" id="signout-button" title="Sign out" aria-label="Sign out">↪</button>
@@ -94,6 +103,6 @@
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-  <script src="assets/app.js?v=1.10.1"></script>
+  <script src="assets/app.js?v=1.11.0"></script>
 </body>
 </html>
