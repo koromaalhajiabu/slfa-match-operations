@@ -498,3 +498,12 @@ body:before{
 #page-content .access-actions{display:flex;flex-wrap:wrap;gap:5px}
 #page-content .access-actions .button{font-size:9px;padding:7px 9px}
 @media(max-width:720px){#page-content .access-actions{min-width:0}#page-content .table-wrap{overflow-x:auto}}
+
+/* v1.10.0 — club crest and official accreditation presentation */
+.club-cell,.match-team-crest{display:inline-flex;align-items:center;gap:9px}
+.club-crest,.club-crest-placeholder{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border-radius:50%;object-fit:contain;background:#f4f7fa;border:1px solid #dce5ec;padding:2px}
+.club-crest-placeholder{font-size:10px;font-weight:800;color:#526579}
+.match-team-crest{gap:6px;font-weight:650}
+.match-teams .club-crest{border-radius:50%;background:#fff}
+#page-content .table-panel .club-cell strong{font-size:12px}
+#page-content .table-panel td{vertical-align:middle}
