@@ -646,3 +646,88 @@ td{border-bottom-color:#edf3ef}
 @media(prefers-reduced-motion:no-preference){
   .nav-link,.stat-card,.panel,.quick-card,.button{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
 }
+
+
+/* v1.12.1 — Sierra Leone national identity and matchday workspace redesign */
+:root{
+ --navy:#082c45;--navy2:#104563;--ink:#102c40;--muted:#60798a;
+ --line:#dce8ec;--paper:#f1f7f8;--white:#fff;
+ --green:#168447;--green-dark:#0d6936;--blue:#1676ad;
+ --shadow:0 14px 38px rgba(8,44,69,.09);
+}
+body{background:linear-gradient(180deg,#edf6f3 0,#f4f8fa 260px,#f3f7f9 100%);color:var(--ink)}
+.boot-mark,.brand-mark{background:linear-gradient(180deg,#168447 0 33.33%,#fff 33.33% 66.66%,#1676ad 66.66%);color:#082c45;border:1px solid rgba(8,44,69,.1)}
+.auth-screen{background:radial-gradient(ellipse at 8% 5%,rgba(22,132,71,.16),transparent 36%),radial-gradient(ellipse at 92% 92%,rgba(22,118,173,.15),transparent 38%),linear-gradient(135deg,#f3faf6,#edf5fa)}
+.auth-brand{margin-bottom:38px}
+.auth-intro h1{color:#082c45}
+.auth-intro h1 em{color:#168447}
+.auth-points span:before{background:#e4f3e9;color:#0d6936}
+.auth-card{border:1px solid #dce9e7;box-shadow:0 22px 65px rgba(8,44,69,.12);border-radius:20px}
+.auth-card:before{content:"";display:block;height:5px;margin:-34px -34px 26px;border-radius:20px 20px 0 0;background:linear-gradient(90deg,#168447 0 33.33%,#fff 33.33% 66.66%,#1676ad 66.66%)}
+.button.primary{background:#168447}.button.primary:hover{background:#0d6936}
+.button.light{background:#eaf2f6;color:#174b69}
+.button.dark{background:#082c45}
+.sidebar{background:linear-gradient(180deg,#082c45 0%,#0b3b58 62%,#082c45 100%);border-right:1px solid rgba(255,255,255,.1)}
+.sidebar-brand{border-bottom:1px solid rgba(255,255,255,.14)}
+.brand-mark.small{background:linear-gradient(180deg,#168447 0 33.33%,#fff 33.33% 66.66%,#1676ad 66.66%);color:#082c45}
+.side-caption{color:#9ab5c5}
+.nav-link{color:#d0e0e8;border-radius:10px}
+.nav-link .nav-icon{color:#9dc4d4}
+.nav-link:hover{background:rgba(255,255,255,.1);color:#fff}
+.nav-link.active{background:linear-gradient(90deg,rgba(22,132,71,.38),rgba(22,118,173,.2));color:#fff;box-shadow:inset 3px 0 #42bd79}
+.nav-link.active .nav-icon{color:#7ee0a6}
+.security-note{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.13)}
+.main-area{background:transparent}
+.topbar{background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border-bottom:1px solid #d9e6e9;box-shadow:0 3px 14px rgba(8,44,69,.035)}
+.topbar-kicker{color:#1676ad;font-weight:800}
+.live-indicator{color:#168447}
+.avatar{background:#e4f3e9;color:#0d6936}
+.workspace{max-width:1680px}
+.page-heading{padding-bottom:17px;border-bottom:1px solid #dce8ec}
+.page-heading h1{color:#082c45}
+.eyebrow{color:#168447}
+.role-pill{color:#0d6936;background:#e5f4e9;border:1px solid #cce8d5}
+.stat-card,.panel,.table-panel{border:1px solid #dce8ec;border-radius:15px;box-shadow:0 5px 18px rgba(8,44,69,.045)}
+.stat-card{position:relative;overflow:hidden;padding:19px 20px}
+.stat-card:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:linear-gradient(180deg,#168447 0 50%,#1676ad 50%)}
+.stat-icon{background:#e8f4ed;color:#168447}
+.stat-value{color:#082c45}
+.panel,.table-panel{padding:21px}
+.panel-head h3,.table-head h3{color:#103c56}
+th{color:#1676ad;background:#f4f9fa}
+td{border-bottom-color:#e9f0f2}
+tr:hover td{background:#f8fbfc}
+.status.submitted,.status.accepted,.status.approved,.status.completed{background:#e4f4e9;color:#0d6936}
+.quick-card{border-color:#dce8ec;transition:all .18s ease}
+.quick-card:hover{border-color:#75b995;box-shadow:0 9px 24px rgba(22,132,71,.1);transform:translateY(-2px)}
+.quick-card span{color:#168447}
+.admin-welcome,.dashboard-welcome{background:linear-gradient(112deg,#0c5838 0%,#0b4762 55%,#0c3450 100%);border:1px solid rgba(255,255,255,.14);box-shadow:0 12px 30px rgba(8,44,69,.12)}
+.admin-welcome .eyebrow,.dashboard-welcome .eyebrow{color:#bcebd0}
+.admin-module{border-color:#dce8ec;background:linear-gradient(145deg,#fff,#f8fbfc);border-radius:12px;padding:16px}
+.admin-module:hover{border-color:#73b98f;box-shadow:0 8px 22px rgba(22,132,71,.09)}
+.admin-module-icon{background:#e6f3eb;color:#168447}
+.admin-module-arrow{color:#1676ad}
+.admin-setup-alert{border-color:#c9e4d2;border-left-color:#168447;background:#f0f8f2}
+.admin-setup-alert strong{color:#0d6936}
+.command-toolbar{border-color:#dce8ec;box-shadow:0 4px 15px rgba(8,44,69,.04)}
+.command-state.ready{background:#e4f4e9;color:#0d6936}
+.command-state.complete{background:#e7f2f8;color:#17618e}
+.compliance-note{border-left-color:#1676ad;background:#edf6fb}
+.app-modal{border:1px solid #dce8ec}
+.modal-head{padding-bottom:14px;border-bottom:1px solid #e7eff1}
+.modal-head h2{color:#082c45}
+.field input:focus,.field select:focus,.field textarea:focus,.auth-card input:focus{border-color:#3d9b70;box-shadow:0 0 0 3px rgba(22,132,71,.12)}
+.check-list input{accent-color:#168447}
+.toast.success{background:#0d6936}
+.pending-access{border-top:5px solid #168447}
+.match-row{border-top-color:#e8eff1}
+.match-teams{color:#123d57}
+.score{color:#1676ad}
+@media(max-width:720px){
+ .sidebar{background:linear-gradient(180deg,#082c45,#0b3b58)}
+ .topbar{background:#fff}
+ .page-heading{padding-bottom:13px}
+ .stat-card{padding:14px 13px 14px 16px}
+ .panel,.table-panel{padding:14px}
+ .auth-card:before{margin:-23px -23px 22px}
+}
