@@ -9,7 +9,7 @@
   const db = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
-  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
+  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, technical_health:null, technical_health_loading:false, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
     ["admin","⚙","SLFA Administration",["super_admin","slfa_admin"]],
@@ -28,6 +28,7 @@
     ["notifications","♧","Notifications",["developer","super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["audit","⌁","Audit trail",["super_admin","slfa_admin","read_only_auditor"]],
     ["access","⚙","Access management",["super_admin"]],
+    ["health","◉","Technical health",["developer"]],
     ["developer","◆","Developer console",["developer"]]
   ];
   const adminRoles = ["super_admin","slfa_admin","competition_admin"];
@@ -102,7 +103,7 @@
       state.activity_offset=state.system_activity_logs.length;
       state.activity_logs=state.system_activity_logs||[];
       state.notification_outbox=state.notification_outbox||[];
-      showAppShell();renderNav();renderPage("developer");
+      showAppShell();renderNav();renderPage(state.page==="health"?"health":"developer");
       refreshProviderStatus();
       return true;
     }
@@ -164,8 +165,141 @@ function showMaintenanceScreen() {
     if(!hasRole("developer"))return;
     const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"status"}});
     if(!error&&data)state.provider_status=data;
-    if(state.page==="developer")renderPage("developer");
+    if(state.page==="developer" || state.page==="health")renderPage(state.page);
   }
+
+  function healthClass(status) {
+    return status==="operational"?"healthy":status==="warning"?"warning":status==="degraded"||status==="failed"?"degraded":"unknown";
+  }
+  function healthLabel(status) {
+    return status==="operational"?"Operational":status==="warning"?"Needs attention":status==="degraded"||status==="failed"?"Degraded":"Not verified";
+  }
+  function formatBytes(value) {
+    const bytes=Number(value||0);
+    if(!Number.isFinite(bytes)||bytes<=0)return "0 B";
+    const units=["B","KB","MB","GB","TB"];let n=bytes,index=0;
+    while(n>=1024&&index<units.length-1){n/=1024;index++;}
+    return n.toFixed(index===0?0:1)+" "+units[index];
+  }
+  async function runHealthProbe(fn) {
+    const started=performance.now();
+    try {
+      const data=await fn();
+      return {status:"operational",latency_ms:Math.round(performance.now()-started),data,error:null};
+    } catch(error) {
+      return {status:"degraded",latency_ms:Math.round(performance.now()-started),data:null,error:error?.message||String(error)};
+    }
+  }
+  async function refreshTechnicalHealth() {
+    if(!hasRole("developer"))return;
+    state.technical_health_loading=true;
+    if(state.page==="health")renderPage("health");
+    const [database,authentication,notifications,provisioning,github,platform]=await Promise.all([
+      runHealthProbe(async()=>{
+        const {data,error}=await db.from("system_controls").select("current_version,operating_state,updated_at").eq("id",1).single();
+        if(error)throw error;
+        return data;
+      }),
+      runHealthProbe(async()=>{
+        const {data,error}=await db.auth.getUser();
+        if(error)throw error;
+        if(!data?.user)throw new Error("No authenticated user was returned.");
+        return {user_id:data.user.id,email_confirmed:Boolean(data.user.email_confirmed_at)};
+      }),
+      runHealthProbe(async()=>{
+        const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"health"}});
+        if(error)throw error;
+        if(!data?.ok)throw new Error(data?.error||"Notification dispatch health check failed.");
+        return data;
+      }),
+      runHealthProbe(async()=>{
+        const {data,error}=await db.functions.invoke("slfa-admin-provision",{body:{action:"health"}});
+        if(error)throw error;
+        if(!data?.ok)throw new Error(data?.error||"Admin provisioning health check failed.");
+        return data;
+      }),
+      runHealthProbe(async()=>{
+        const response=await fetch("https://api.github.com/repos/koromaalhajiabu/slfa-match-operations/actions/runs?per_page=1&branch=main",{headers:{Accept:"application/vnd.github+json"}});
+        if(!response.ok)throw new Error("GitHub API returned HTTP "+response.status);
+        const payload=await response.json();
+        const run=payload.workflow_runs?.[0];
+        if(!run)throw new Error("No GitHub Actions run was returned.");
+        const status=run.status!=="completed"?"warning":run.conclusion==="success"?"operational":"degraded";
+        return {status,workflow:run.name||run.workflow_name||"GitHub Actions",run_number:run.run_number,conclusion:run.conclusion||run.status,created_at:run.created_at,updated_at:run.updated_at,html_url:run.html_url};
+      }),
+      runHealthProbe(async()=>{
+        const response=await fetch("https://status.supabase.com/api/v2/status.json",{headers:{Accept:"application/json"}});
+        if(!response.ok)throw new Error("Supabase status page returned HTTP "+response.status);
+        const payload=await response.json();
+        const indicator=payload.status?.indicator||"unknown";
+        return {indicator,description:payload.status?.description||"No status description provided.",status:indicator==="none"?"operational":indicator==="minor"?"warning":indicator==="unknown"?"unknown":"degraded"};
+      })
+    ]);
+    state.technical_health={checked_at:new Date().toISOString(),database,authentication,notifications,provisioning,github,platform};
+    state.technical_health_loading=false;
+    if(state.page==="health")renderPage("health");
+  }
+  function renderTechnicalHealth() {
+    if(!hasRole("developer"))return empty("Restricted area","This dashboard is reserved for the Koroma Leone Tech developer account.");
+    const h=state.technical_health||{};
+    const loading=state.technical_health_loading;
+    const notifyData=h.notifications?.data||{};
+    const storage=notifyData.storage||null;
+    const database=h.database||{};
+    const auth=h.authentication||{};
+    const github=h.github||{};
+    const platform=h.platform||{};
+    const provision=h.provisioning||{};
+    const checkCard=(name,check,detail,icon)=>{
+      const status=check?.status||"unknown";
+      return '<article class="health-card"><div class="health-card-top"><span>'+esc(name)+'</span><span class="health-icon">'+icon+'</span></div><div class="health-status '+healthClass(status)+'">'+healthLabel(status)+'</div><p>'+esc(detail||check?.error||"Run a health check to collect this measurement.")+'</p><small>'+(check?.latency_ms!=null?esc(check.latency_ms+" ms response"):"No response time recorded")+'</small></article>';
+    };
+    const dbDetail=database.data?"Version "+(database.data.current_version||"unknown")+" · "+String(database.data.operating_state||"unknown").toUpperCase():"Database query failed";
+    const authDetail=auth.data?("Signed in · "+(auth.data.email_confirmed?"email confirmed":"email confirmation not recorded")):"Authentication check failed";
+    const notifyDetail=notifyData.database?.latency_ms!=null?"DB probe "+notifyData.database.latency_ms+" ms · dispatch function responding":(h.notifications?.error||"Function not checked");
+    const provisionDetail=provision.data?"Invitation endpoint responding · "+(provision.data.function||"SLFA provisioning"):(provision.error||"Function not checked");
+    const storageDetail=storage?(storage.bucket_count+" bucket(s) · "+(storage.scan_complete?storage.object_count+" files":storage.object_count_scanned+"+ files scanned")+" · "+formatBytes(storage.bytes_scanned)+(storage.scan_complete?" measured":" partial scan")):"Storage inventory unavailable";
+    const githubRun=github.data||null;
+    const githubDetail=githubRun?((githubRun.workflow||"GitHub Actions")+" #"+githubRun.run_number+" · "+(githubRun.conclusion||"unknown")+" · "+safeDate(githubRun.updated_at)):(github.error||"Deployment history unavailable");
+    const platformDetail=platform.data?("Global Supabase status: "+platform.data.description):"Global platform status could not be checked";
+    const notifyStatus=storage?.ok===false?"degraded":h.notifications?.status||"unknown";
+    const platformStatus=platform.data?.status||platform.status||"unknown";
+    const githubStatus=githubRun?.status||github.status||"unknown";
+    const dbCheck={...database,status:database.data?.operating_state==="active"?"operational":database.data?.operating_state==="frozen"?"warning":database.status};
+    const storageCheck={status:storage?.ok===false?"degraded":storage?"operational":"unknown",latency_ms:h.notifications?.latency_ms};
+    const notifications=(notifyData.provider_status||state.provider_status||{});
+    const failed=(notifyData.recent_errors||[]);
+    const errorRows=failed.map(x=>'<tr><td>'+safeDate(x.occurred_at)+'</td><td class="td-strong">'+esc(x.source||"System")+'</td><td>'+esc(x.event||"Failure")+'</td><td>'+esc(x.description||"Recorded error")+'</td></tr>');
+    const githubLink=githubRun?.html_url||"https://github.com/koromaalhajiabu/slfa-match-operations/actions";
+    return '<div class="health-toolbar"><div><p class="muted">Each refresh performs live, read-only checks. Provider indicators show configuration presence, not a guarantee that a third-party will accept a delivery.</p><p class="fine-print">Last checked: '+(h.checked_at?safeDate(h.checked_at):"Not checked yet")+'</p></div><button class="button primary" data-action="refresh-tech-health" '+(loading?'disabled':"")+'>'+(loading?"Checking services…":"↻ Run health check")+'</button></div>'+
+      '<div class="health-grid">'+
+      checkCard("Database",dbCheck,dbDetail,"DB")+
+      checkCard("Authentication",auth,authDetail,"ID")+
+      checkCard("Notification Edge Function",{status:notifyStatus,latency_ms:h.notifications?.latency_ms},notifyDetail,"FX")+
+      checkCard("Admin provisioning Edge Function",provision,provisionDetail,"FX")+
+      checkCard("Storage inventory",storageCheck,storageDetail,"ST")+
+      checkCard("GitHub Pages deployment",{status:githubStatus,latency_ms:github.latency_ms},githubDetail,"GH")+
+      '</div>'+
+      '<div class="dashboard-grid health-lower">'+
+        '<section class="panel"><div class="panel-head"><div><h3>Notification provider readiness</h3><p>Configuration checks from encrypted provider settings.</p></div></div>'+
+        '<div class="provider-grid">'+
+          '<div><strong>Email · Resend</strong><p>'+statusPill(notifications.email?"connected":"not configured")+'</p></div>'+
+          '<div><strong>SMS · Twilio</strong><p>'+statusPill(notifications.sms?"connected":"not configured")+'</p></div>'+
+          '<div><strong>Browser push · VAPID</strong><p>'+statusPill(notifications.push?"connected":"not configured")+'</p></div>'+
+          '<div><strong>GitHub deployment token</strong><p>'+statusPill(notifications.githubDeploy?"connected":"not configured")+'</p></div>'+
+        '</div><p class="fine-print">These indicators confirm that credentials are present in Vault. They do not replace delivery tests or a successful deployment run.</p></section>'+
+        '<section class="panel"><div class="panel-head"><div><h3>Storage inventory</h3><p>Measured through the Supabase Storage API.</p></div><a class="link-button" href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx/storage/buckets" target="_blank" rel="noopener noreferrer">Open Storage ↗</a></div>'+
+          (storage?'<div class="health-storage-metrics"><div><strong>'+storage.bucket_count+'</strong><small>Buckets</small></div><div><strong>'+(storage.scan_complete?storage.object_count:storage.object_count_scanned+"+")+'</strong><small>Files found / scanned</small></div><div><strong>'+formatBytes(storage.bytes_scanned)+'</strong><small>'+(storage.scan_complete?"Measured file bytes":"Partial measured bytes")+'</small></div></div>':'<p class="muted">Storage measurements are unavailable. Run a health check or inspect Storage in Supabase.</p>')+
+          '<p class="fine-print">File-byte measurement is capped at 2,000 objects per scan. It is an inventory estimate, not the project’s billable quota or egress usage.</p></section>'+
+      '</div>'+
+      '<section class="table-panel health-errors"><div class="table-head"><div><h3>Recent recorded errors</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Failed notification deliveries and application events explicitly recorded as errors.</p></div><a class="link-button" href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx/logs/explorer" target="_blank" rel="noopener noreferrer">Open Supabase Logs ↗</a></div>'+
+        table(["Time (Freetown)","Source","Event","Diagnostic"],errorRows,"No failed notification deliveries or error-category activity events were found.")+
+        '<p class="fine-print">This table is not a complete Supabase infrastructure log feed. Use Supabase Logs and Advisors for platform-side database, Auth, Storage and Edge Function errors.</p>'+
+      '</section>'+
+      '<div class="health-links"><a href="'+esc(githubLink)+'" target="_blank" rel="noopener noreferrer">Latest GitHub workflow ↗</a><a href="https://github.com/koromaalhajiabu/slfa-match-operations/actions" target="_blank" rel="noopener noreferrer">All deployments ↗</a><a href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx/advisors" target="_blank" rel="noopener noreferrer">Supabase Advisors ↗</a><a href="https://status.supabase.com" target="_blank" rel="noopener noreferrer">Supabase global status ↗</a></div>'+
+      '<p class="fine-print">Supabase platform status is global and may not represent this individual project. The GitHub result is the latest workflow run returned by GitHub’s public API.</p>';
+  }
+
   async function kickNotificationDispatcher() {
     if(!isGlobalAdmin()&&!hasRole("developer"))return;
     const {data,error}=await db.functions.invoke("slfa-notification-dispatch",{body:{action:"dispatch"}});
@@ -210,18 +344,19 @@ function showMaintenanceScreen() {
     notifications:["COMMUNICATIONS","Notifications","Delivery history, email, SMS and browser notification preferences."],
     audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."],
     access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."],
-    developer:["FIRST-TIME SETUP","SLFA onboarding","Invite the Association’s first Super Admin. Technical tools are kept separate below."]
+    developer:["FIRST-TIME SETUP","SLFA onboarding","Invite the Association’s first Super Admin. Technical tools are kept separate below."],
+    health:["TECHNICAL MONITORING","Technical health","Live checks for database access, authentication, Edge Functions, Storage, GitHub deployments and recorded failures."]
   };
   function renderPage(page) {
-    if (hasRole("developer")) page="developer";
-    else if (page === "developer") page="dashboard";
+    if (hasRole("developer") && page!=="health") page="developer";
+    else if (!hasRole("developer") && (page === "developer" || page === "health")) page="dashboard";
     if (!pageMeta[page]) page="dashboard";
     if (page === "access" && !hasRole("super_admin")) page = "admin";
     if (page === "admin" && !state.memberships.some(m=>["super_admin","slfa_admin"].includes(m.role))) page = "dashboard";
     if (page === "command" && !state.memberships.some(m=>["super_admin","slfa_admin","competition_admin","read_only_auditor"].includes(m.role))) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
+    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper,health:renderTechnicalHealth};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
     applySystemMode();
@@ -1305,7 +1440,7 @@ function showMaintenanceScreen() {
   $("#pending-refresh").addEventListener("click",async()=>{try{await loadData();}catch(e){toast(errorMessage(e),"error");}});
   if($("#maintenance-retry"))$("#maintenance-retry").addEventListener("click",async()=>{try{await loadData();}catch(e){toast(errorMessage(e),"error");}});
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
-  $("#main-nav").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b){renderPage(b.dataset.page);$("#sidebar").classList.remove("open");}});
+  $("#main-nav").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b){renderPage(b.dataset.page);if(b.dataset.page==="health")refreshTechnicalHealth().catch(err=>toast(errorMessage(err),"error"));$("#sidebar").classList.remove("open");}});
   $("#page-content").addEventListener("change",e=>{
     const filter=e.target.closest("[data-command-filter]");
     if(!filter)return;
@@ -1318,6 +1453,7 @@ function showMaintenanceScreen() {
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
     if(state.user?.id)recordActivity("ui_action",state.page,{action:a,page_target:b.dataset.page||null,record_id:b.dataset.id||null,match_id:b.dataset.match||null});
+    if(a==="refresh-tech-health")refreshTechnicalHealth().catch(err=>{state.technical_health_loading=false;toast(errorMessage(err),"error");renderPage("health");});
     if(a==="admin-refresh"){loadData().then(()=>renderPage("admin")).catch(err=>toast(errorMessage(err),"error"));}
     if(a==="provision-slfa-admin")openSLFAInvitation();
     if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="export-command-centre")exportCommandCentreCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
