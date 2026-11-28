@@ -531,3 +531,118 @@ body:before{
  .live-indicator i{width:8px;height:8px}
  .user-chip{display:none}
 }
+
+
+/* v1.12.0 — Sierra Leone national palette refinement */
+:root{
+  --sl-green:#1eb53a;
+  --sl-green-deep:#147a2b;
+  --sl-green-soft:#eaf6ed;
+  --sl-blue:#0072c6;
+  --sl-blue-deep:#07558d;
+  --sl-blue-soft:#eaf3fb;
+  --sl-white:#fff;
+  --navy:#102b40;
+  --navy2:#173d55;
+  --green:var(--sl-green-deep);
+  --green-dark:#0f6427;
+  --blue:var(--sl-blue);
+  --paper:#f3f8f5;
+  --line:#e0eae5;
+  --ink:#183044;
+  --muted:#6d8190;
+}
+body{background:linear-gradient(180deg,#f4faf6 0%,#f2f7fb 100%);color:var(--ink)}
+body:before{height:8px;background:linear-gradient(to bottom,var(--sl-green) 0 33.333%,#fff 33.333% 66.666%,var(--sl-blue) 66.666% 100%)}
+.sidebar{
+  background:linear-gradient(165deg,#116d2a 0%,#105b43 48%,#07558d 100%);
+  border-top:0;
+  box-shadow:5px 0 24px rgba(11,63,51,.09)
+}
+.sidebar-brand{border-bottom-color:rgba(255,255,255,.18)}
+.sidebar-brand:after{background:linear-gradient(90deg,var(--sl-green) 0 33.333%,#fff 33.333% 66.666%,var(--sl-blue) 66.666% 100%)}
+.side-caption{color:#c0ddcb}
+.nav-link{color:#e0eee5}
+.nav-link .nav-icon{color:#b9d8c6}
+.nav-link:hover{background:rgba(255,255,255,.12);color:#fff}
+.nav-link.active{background:rgba(255,255,255,.19);color:#fff;box-shadow:inset 3px 0 #fff}
+.nav-link.active .nav-icon{color:#fff}
+.security-note{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.18)}
+.security-note small,.product-credit{color:#d1e6d9}
+.status-dot,.live-indicator i{background:#55df79;box-shadow:0 0 0 4px rgba(85,223,121,.16)}
+.main-area{background:transparent}
+.topbar{
+  background:rgba(255,255,255,.97);
+  border-top:0;
+  border-bottom:1px solid #dce9e2;
+  box-shadow:0 3px 15px rgba(15,65,50,.035)
+}
+.topbar:after{height:3px;background:linear-gradient(90deg,var(--sl-green) 0 33.333%,#fff 33.333% 66.666%,var(--sl-blue) 66.666% 100%)}
+.topbar-kicker{color:var(--sl-blue-deep);font-weight:800}
+.topbar-context strong{color:#17364a}
+.workspace{background:transparent}
+.page-heading .eyebrow{color:var(--sl-green-deep)}
+.page-heading .eyebrow:before{background:linear-gradient(90deg,var(--sl-green) 0 33.333%,#fff 33.333% 66.666%,var(--sl-blue) 66.666% 100%);border:1px solid #d9e6df}
+.page-heading h1{color:#12334a}
+.role-pill{background:var(--sl-green-soft);color:#176a2d;border:1px solid #d3ebd9}
+.stat-card,.panel,.table-panel,.quick-card{
+  border-color:#dfebe4;
+  box-shadow:0 5px 18px rgba(20,69,52,.035)
+}
+.stat-card{background:linear-gradient(145deg,#fff 0%,#fbfefc 100%)}
+.stat-card:after{background:linear-gradient(180deg,var(--sl-green),#fff,var(--sl-blue))}
+.stat-icon{background:var(--sl-blue-soft);color:var(--sl-blue-deep)}
+.panel-head h3,.table-head h3{color:#173b50}
+th{background:#f0f7f3;color:#547265}
+td{border-bottom-color:#edf3ef}
+.button.primary{
+  background:linear-gradient(110deg,#168b32 0%,#087b65 54%,#075d9c 100%);
+  color:#fff
+}
+.button.primary:hover{background:linear-gradient(110deg,#116f29 0%,#086653 54%,#064d83 100%)}
+.button.light{background:#edf5f8;color:#24516d;border:1px solid #dceaf1}
+.button.dark{background:#123b57;color:#fff}
+.link-button,.text-button{color:var(--sl-blue-deep)}
+.auth-screen{
+  background:
+    radial-gradient(ellipse at 8% 12%,rgba(30,181,58,.15),transparent 35%),
+    radial-gradient(ellipse at 92% 86%,rgba(0,114,198,.13),transparent 34%),
+    linear-gradient(135deg,#f5fbf6 0%,#fff 48%,#f1f7fc 100%);
+}
+.auth-card{border:1px solid #dcebe1;border-top:4px solid var(--sl-green);box-shadow:0 22px 65px rgba(17,73,53,.10)}
+.auth-card h2{border-left-color:var(--sl-blue);color:#15384e}
+.auth-intro h1{color:#12394d}
+.auth-intro h1 em{color:var(--sl-green-deep)}
+.auth-intro>p:not(.eyebrow){color:#5d7483}
+.auth-points span:before{background:var(--sl-green-soft);color:var(--sl-green-deep)}
+.auth-card input:focus,.field input:focus,.field select:focus,.field textarea:focus{
+  border-color:var(--sl-blue);box-shadow:0 0 0 3px rgba(0,114,198,.12)
+}
+.admin-welcome{
+  background:linear-gradient(115deg,#13752d 0%,#12644c 48%,#075d9c 100%);
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 12px 28px rgba(11,86,60,.12)
+}
+.admin-welcome .eyebrow{color:#e1f5e7}
+.admin-welcome p:not(.eyebrow){color:#edf7f1}
+.admin-role-badge{background:rgba(255,255,255,.10);color:#fff;border-color:rgba(255,255,255,.32)}
+.admin-setup-alert{border-color:#cfe5d5;border-left-color:var(--sl-green);background:#f0f8f2;color:#245b36}
+.command-toolbar{border-color:#dceae2;background:#fff}
+.command-state.ready,.status.approved,.status.completed,.status.submitted,.status.accepted{
+  background:#e8f6eb;color:#176c2e;border-color:#d5ecd9
+}
+.command-state.complete{background:#eaf3fb;color:#145d91}
+.compliance-note{border-left-color:var(--sl-blue);background:#edf5fb;color:#3e6178}
+.quick-card:hover{border-color:#b9dfc5;box-shadow:0 10px 25px rgba(16,91,54,.08)}
+.pending-access{border-color:#dceae2;background:linear-gradient(145deg,#fff,#f8fcf9)}
+.pending-icon{background:#edf5fb;color:var(--sl-blue-deep)}
+.toast.success{background:#147a2b}
+:focus-visible{outline:3px solid rgba(0,114,198,.30);outline-offset:2px}
+@media(max-width:720px){
+  .sidebar{background:linear-gradient(165deg,#116d2a 0%,#105b43 48%,#07558d 100%)}
+  .topbar{background:#fff}
+  .auth-screen{background:linear-gradient(145deg,#f1f9f3,#fff 52%,#eff6fc)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .nav-link,.stat-card,.panel,.quick-card,.button{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+}
