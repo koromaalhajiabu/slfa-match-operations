@@ -315,9 +315,15 @@ async function handleRequest(req: Request) {
       const secrets = await getSecrets();
       return json({
         email: Boolean(secrets.RESEND_API_KEY && secrets.RESEND_FROM_EMAIL),
+        emailApiKey: Boolean(secrets.RESEND_API_KEY),
+        emailSender: Boolean(secrets.RESEND_FROM_EMAIL),
         sms: Boolean(secrets.TWILIO_ACCOUNT_SID && secrets.TWILIO_AUTH_TOKEN && secrets.TWILIO_FROM_NUMBER),
+        smsAccountSid: Boolean(secrets.TWILIO_ACCOUNT_SID),
+        smsAuthToken: Boolean(secrets.TWILIO_AUTH_TOKEN),
+        smsSender: Boolean(secrets.TWILIO_FROM_NUMBER),
         push: Boolean(secrets.VAPID_PUBLIC_KEY && secrets.VAPID_PRIVATE_KEY && secrets.VAPID_SUBJECT),
         githubDeploy: Boolean(secrets.GITHUB_DEPLOY_TOKEN),
+        githubPushDeployment: true,
       });
     }
 
@@ -334,6 +340,15 @@ async function handleRequest(req: Request) {
       const databaseLatencyMs = Math.round(performance.now() - databaseStarted);
       const secrets = await getSecrets();
       const storage = await scanStorageUsage();
+      const { count: pushDeviceCount, error: pushDeviceError } = await admin
+        .from("notification_push_subscriptions")
+        .select("id", { count: "exact", head: true });
+      if (pushDeviceError) throw new Error("Push device inventory failed: " + pushDeviceError.message);
+      const { count: pushEnabledUsers, error: pushPreferenceError } = await admin
+        .from("user_notification_preferences")
+        .select("user_id", { count: "exact", head: true })
+        .eq("push_enabled", true);
+      if (pushPreferenceError) throw new Error("Push preferences inventory failed: " + pushPreferenceError.message);
       const { data: failedRows, error: failedError } = await admin
         .from("notification_outbox")
         .select("id,title,last_error,last_attempt_at,created_at")
@@ -374,9 +389,19 @@ async function handleRequest(req: Request) {
         storage,
         provider_status: {
           email: Boolean(secrets.RESEND_API_KEY && secrets.RESEND_FROM_EMAIL),
+          emailApiKey: Boolean(secrets.RESEND_API_KEY),
+          emailSender: Boolean(secrets.RESEND_FROM_EMAIL),
           sms: Boolean(secrets.TWILIO_ACCOUNT_SID && secrets.TWILIO_AUTH_TOKEN && secrets.TWILIO_FROM_NUMBER),
+          smsAccountSid: Boolean(secrets.TWILIO_ACCOUNT_SID),
+          smsAuthToken: Boolean(secrets.TWILIO_AUTH_TOKEN),
+          smsSender: Boolean(secrets.TWILIO_FROM_NUMBER),
           push: Boolean(secrets.VAPID_PUBLIC_KEY && secrets.VAPID_PRIVATE_KEY && secrets.VAPID_SUBJECT),
           githubDeploy: Boolean(secrets.GITHUB_DEPLOY_TOKEN),
+          githubPushDeployment: true,
+        },
+        push_devices: {
+          count: pushDeviceCount,
+          enabled_users: pushEnabledUsers,
         },
         error_counts: { failed_notifications: failedRows?.length ?? 0, application_error_events: errorEvents?.length ?? 0 },
         recent_errors: recentErrors,
