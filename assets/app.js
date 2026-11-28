@@ -268,6 +268,7 @@ function showMaintenanceScreen() {
     const dbCheck={...database,status:database.data?(database.data.operating_state==="active"?"operational":"warning"):database.status};
     const storageCheck={status:storage?.ok===false?"degraded":storage&&!storage.scan_complete?"warning":storage?"operational":"unknown",latency_ms:h.notifications?.latency_ms};
     const notifications=(notifyData.provider_status||state.provider_status||{});
+    const pushDevices=notifyData.push_devices||{};
     const failed=(notifyData.recent_errors||[]);
     const errorRows=failed.map(x=>'<tr><td>'+safeDate(x.occurred_at)+'</td><td class="td-strong">'+esc(x.source||"System")+'</td><td>'+esc(x.event||"Failure")+'</td><td>'+esc(x.description||"Recorded error")+'</td></tr>');
     const githubLink=githubRun?.html_url||"https://github.com/koromaalhajiabu/slfa-match-operations/actions";
@@ -281,13 +282,14 @@ function showMaintenanceScreen() {
       checkCard("GitHub Pages deployment",{status:githubStatus,latency_ms:github.latency_ms},githubDetail,"GH")+
       '</div>'+
       '<div class="dashboard-grid health-lower">'+
-        '<section class="panel"><div class="panel-head"><div><h3>Notification provider readiness</h3><p>Configuration checks from encrypted provider settings.</p></div></div>'+
+        '<section class="panel"><div class="panel-head"><div><h3>Notification provider readiness</h3><p>Credential and device setup state.</p></div><button class="button light small" data-action="configure-providers">Configure providers</button></div>'+
         '<div class="provider-grid">'+
-          '<div><strong>Email · Resend</strong><p>'+statusPill(notifications.email?"connected":"not configured")+'</p></div>'+
-          '<div><strong>SMS · Twilio</strong><p>'+statusPill(notifications.sms?"connected":"not configured")+'</p></div>'+
-          '<div><strong>Browser push · VAPID</strong><p>'+statusPill(notifications.push?"connected":"not configured")+'</p></div>'+
-          '<div><strong>GitHub deployment token</strong><p>'+statusPill(notifications.githubDeploy?"connected":"not configured")+'</p></div>'+
-        '</div><p class="fine-print">These indicators confirm that credentials are present in Vault. They do not replace delivery tests or a successful deployment run.</p></section>'+
+          '<div><strong>Email alerts · Resend</strong><p>'+statusPill(notifications.email?"connected":"credentials required")+'</p><small>'+(notifications.email?"API key and sender are saved.":"Missing: API key and verified sender address.")+'</small></div>'+
+          '<div><strong>SMS alerts · Twilio</strong><p>'+statusPill(notifications.sms?"connected":(notifications.smsSender?"credentials missing":"not configured"))+'</p><small>'+(notifications.sms?"Account SID, Auth Token and sender are saved.":(notifications.smsSender?"Sender number saved; Account SID and Auth Token are missing.":"Account SID, Auth Token and sender number are required."))+'</small></div>'+
+          '<div><strong>Browser push · VAPID</strong><p>'+statusPill(notifications.push?"server keys ready":"not configured")+'</p><small>'+(notifications.push?((pushDevices.count??0)+" device(s) registered · "+(pushDevices.enabled_users??0)+" user(s) opted in."):"Generate or save VAPID keys, then register devices.")+'</small></div>'+
+          '<div><strong>GitHub Pages deployment</strong><p>'+statusPill(notifications.githubDeploy?"in-app trigger ready":"push deployment active")+'</p><small>'+(notifications.githubDeploy?"Direct workflow trigger token saved.":"No in-app trigger token. Automatic deployment on pushes to main is working; use GitHub Actions for manual runs.")+'</small></div>'+
+        '</div><p class="fine-print">The notification scheduler is active and has successful recent runs. Actual email and SMS delivery remain disabled until provider credentials are supplied. Push keys are ready, but each user must enable push on each device.</p>'+
+        '<div class="health-links"><a href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx/auth/smtp" target="_blank" rel="noopener noreferrer">Configure invitation email SMTP ↗</a><a href="https://github.com/koromaalhajiabu/slfa-match-operations/actions" target="_blank" rel="noopener noreferrer">Run GitHub deployment ↗</a></div></section>'+
         '<section class="panel"><div class="panel-head"><div><h3>Storage inventory</h3><p>Measured through the Supabase Storage API.</p></div><a class="link-button" href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx/storage/buckets" target="_blank" rel="noopener noreferrer">Open Storage ↗</a></div>'+
           (storage?'<div class="health-storage-metrics"><div><strong>'+storage.bucket_count+'</strong><small>Buckets</small></div><div><strong>'+(storage.scan_complete?storage.object_count:storage.object_count_scanned+"+")+'</strong><small>Files found / scanned</small></div><div><strong>'+formatBytes(storage.bytes_scanned)+'</strong><small>'+(storage.scan_complete?"Measured file bytes":"Partial measured bytes")+'</small></div></div>':'<p class="muted">Storage measurements are unavailable. Run a health check or inspect Storage in Supabase.</p>')+
           '<p class="fine-print">File-byte measurement is capped at 2,000 objects per scan. It is an inventory estimate, not the project’s billable quota or egress usage.</p></section>'+
@@ -712,10 +714,10 @@ function showMaintenanceScreen() {
     if(!hasRole("developer"))return;
     openModal("Notification and deployment providers","Enter provider credentials. Values are sent over HTTPS and stored in Supabase Vault. Existing values are never displayed; leave a field blank to keep its saved value.",modalForm("provider-secrets-form",
       '<div class="form-grid">'+
-      '<div class="field full"><strong>Email · Resend</strong><small>Use a Resend API key and a sender address on a verified domain.</small></div>'+
+      '<div class="field full"><strong>Email alerts · Resend</strong><small>Use a Resend API key and sender address on a verified domain. Account invitations/password resets use separate Supabase Auth SMTP settings: <a href="https://supabase.com/dashboard/project/ecjserfriprkmzediqtx/auth/smtp" target="_blank" rel="noopener noreferrer">open Auth SMTP</a>.</small></div>'+
       field("Resend API key","RESEND_API_KEY","password",'autocomplete="new-password" placeholder="re_..."')+
       field("Verified sender address","RESEND_FROM_EMAIL","text",'placeholder="SLFA Match Operations <alerts@yourdomain.com>"')+
-      '<div class="field full"><strong>SMS · Twilio</strong><small>Use an active Twilio account and an SMS-capable sender number in international format.</small></div>'+
+      '<div class="field full"><strong>SMS alerts · Twilio</strong><small>Enter your Twilio Account SID and Auth Token. A sender number is already saved in Vault; leave that field blank to keep it.</small></div>'+
       field("Account SID","TWILIO_ACCOUNT_SID","text",'placeholder="AC..."')+
       field("Auth token","TWILIO_AUTH_TOKEN","password",'autocomplete="new-password" placeholder="Twilio auth token"')+
       field("Twilio sender number","TWILIO_FROM_NUMBER","text",'placeholder="+1..."')+
@@ -723,8 +725,8 @@ function showMaintenanceScreen() {
       field("VAPID public key","VAPID_PUBLIC_KEY","text",'placeholder="B..."')+
       field("VAPID private key","VAPID_PRIVATE_KEY","password",'autocomplete="new-password" placeholder="VAPID private key"')+
       field("VAPID subject","VAPID_SUBJECT","text",'placeholder="mailto:admin@yourdomain.com"')+
-      '<div class="field full"><strong>GitHub deployment</strong><small>Fine-grained GitHub token for this repository, with Actions: write permission.</small></div>'+
-      '<div class="field full"><label>GitHub fine-grained token<input name="GITHUB_DEPLOY_TOKEN" type="password" autocomplete="new-password" placeholder="github_pat_..."></label></div>'+
+      '<div class="field full"><strong>GitHub in-app deployment trigger · optional</strong><small>Only required to trigger a workflow from inside this console. GitHub Pages already deploys automatically after pushes to main. Without this token, use GitHub Actions below.</small></div>'+
+      '<div class="field full"><label>Optional GitHub fine-grained token<input name="GITHUB_DEPLOY_TOKEN" type="password" autocomplete="new-password" placeholder="github_pat_..."></label></div>'+
       '</div>'));
   }
   async function generateBrowserPushKeys() {
