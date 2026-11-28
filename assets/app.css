@@ -81,3 +81,42 @@
 .admin-bootstrap-grid strong{display:block;font-size:20px;color:var(--ink)}.admin-bootstrap-grid span{display:block;margin-top:4px;color:#76869a;font-size:9px}
 .invite-security-note{padding:11px 13px;border-left:3px solid #6f8fa5;border-radius:6px;background:#f1f5f8;color:#53677a;font-size:10px;line-height:1.6}
 @media(max-width:720px){.admin-welcome{padding:17px;flex-direction:column}.admin-welcome h2{font-size:20px}.admin-module-grid{grid-template-columns:1fr}.admin-bootstrap-grid{grid-template-columns:1fr}.admin-role-badge{white-space:normal}}
+
+/* First-admin onboarding and role-based navigation */
+.nav-group{display:grid;gap:4px;margin-bottom:15px}
+.nav-group-label{font-size:9px;color:#8191a4;letter-spacing:.13em;font-weight:800;padding:10px 12px 5px}
+.first-admin-card{padding:24px}
+.first-admin-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.first-admin-heading h2{font-size:22px;letter-spacing:-.03em;margin:5px 0 7px;color:var(--ink)}
+.first-admin-heading p:not(.eyebrow){font-size:12px;color:var(--muted);margin:0;line-height:1.6}
+.first-admin-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:22px 0 18px}
+.first-admin-steps li{display:flex;align-items:flex-start;gap:10px;padding:13px;border:1px solid var(--line);border-radius:10px;background:#f8fafb}
+.first-admin-steps li>span{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:50%;background:#e7f2ed;color:#236d50;font-size:11px;font-weight:800}
+.first-admin-steps strong,.first-admin-steps small{display:block}
+.first-admin-steps strong{font-size:10px;color:var(--ink);line-height:1.45}
+.first-admin-steps small{font-size:9px;color:var(--muted);line-height:1.5;margin-top:4px}
+.first-admin-cta{min-width:230px}
+.developer-tools{margin-top:20px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.developer-tools>summary{cursor:pointer;list-style:none;padding:15px 18px;font-size:11px;font-weight:800;color:#45566d;background:#f7f9fb}
+.developer-tools>summary::-webkit-details-marker{display:none}
+.developer-tools>summary:after{content:"＋";float:right;color:#708096;font-size:14px}
+.developer-tools[open]>summary:after{content:"−"}
+.developer-tools[open]{padding-bottom:16px}
+.developer-tools[open]>.stats-grid,.developer-tools[open]>.dashboard-grid,.developer-tools[open]>.panel,.developer-tools[open]>.table-panel{margin-left:16px;margin-right:16px}
+.developer-tools[open]>.stats-grid{margin-top:16px}
+.admin-setup-steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.admin-setup-steps .fine-print{align-self:center}
+.invite-role-summary{grid-column:1/-1;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:#f7f9fb}
+.invite-role-summary span,.invite-role-summary strong,.invite-role-summary small{display:block}
+.invite-role-summary span{font-size:9px;color:var(--muted)}
+.invite-role-summary strong{font-size:13px;color:var(--ink);margin-top:4px}
+.invite-role-summary small{font-size:10px;color:var(--muted);margin-top:3px}
+@media(max-width:720px){
+ .first-admin-card{padding:17px}
+ .first-admin-heading{flex-direction:column}
+ .first-admin-heading h2{font-size:19px}
+ .first-admin-steps{grid-template-columns:1fr;margin:16px 0}
+ .first-admin-cta{width:100%}
+ .admin-setup-steps{display:grid}
+ .admin-setup-steps button{width:100%}
+}
