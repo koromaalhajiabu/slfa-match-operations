@@ -461,3 +461,32 @@ td{padding:14px 12px;font-size:11px;border-bottom-color:#edf1f4;color:#526176}
   .brand-mark{transition:box-shadow .2s ease,transform .2s ease}
   .brand-mark:hover{transform:translateY(-1px);box-shadow:0 9px 22px rgba(12,44,72,.18)!important}
 }
+
+
+/* v1.8.1 — visible Sierra Leone flag identity across the application */
+body{position:relative}
+body:before{
+  content:"";position:fixed;z-index:9999;top:0;left:0;right:0;height:7px;
+  background:linear-gradient(to bottom,
+    #1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%);
+  pointer-events:none;
+}
+.sidebar{border-top:7px solid transparent; border-image:linear-gradient(90deg,#1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%) 1}
+.topbar{border-top:3px solid #1eb53a;position:relative}
+.topbar:after{
+  content:"";position:absolute;left:0;bottom:-1px;width:100%;height:2px;
+  background:linear-gradient(90deg,#1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%);
+  pointer-events:none
+}
+.auth-screen{border-top:7px solid transparent;border-image:linear-gradient(90deg,#1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%) 1}
+.auth-card{border-top:4px solid #1eb53a}
+.auth-card h2{border-left:3px solid #0072c6;padding-left:11px}
+.sidebar-brand{position:relative}
+.sidebar-brand:after{
+  content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%)
+}
+.page-heading .eyebrow{display:inline-flex;align-items:center;gap:7px}
+.page-heading .eyebrow:before{content:"";width:18px;height:4px;border-radius:4px;background:linear-gradient(90deg,#1eb53a 0 33.333%,#fff 33.333% 66.666%,#0072c6 66.666% 100%)}
+.button.primary{background:linear-gradient(110deg,#168b32 0%,#087b65 52%,#075d9c 100%)}
+.button.primary:hover{background:linear-gradient(110deg,#116f29 0%,#086653 52%,#064d83 100%)}
