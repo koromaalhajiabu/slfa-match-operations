@@ -9,10 +9,11 @@
   const db = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
-  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, audit_offset:0, activity_offset:0 };
+  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
     ["dashboard","▦","Overview",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
+    ["command","◈","Command Centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
     ["matches","⚽","Matches",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["competitions","◫","Competitions",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
     ["clubs","♧","Clubs",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
@@ -123,6 +124,12 @@
     const loaded = await Promise.all(tables.map(async t => [t,await runQuery(t,"*",order[t])]));
     loaded.forEach(([t,rows])=>{if(t==="user_notification_preferences")state.notification_preferences=rows.find(x=>x.user_id===state.user.id)||null;else if(t==="notification_outbox")state.notification_outbox=rows;else state[t]=rows;});
     state.matches.sort((a,b)=>new Date(a.kickoff_at)-new Date(b.kickoff_at));
+    state.command_matches=[];
+    if(state.memberships.some(m=>["super_admin","slfa_admin","competition_admin","read_only_auditor"].includes(m.role))){
+      const {data:commandRows,error:commandError}=await db.rpc("get_slfa_matchday_command_centre",{p_days:90});
+      if(commandError)console.warn("Command Centre data",commandError.message);
+      else state.command_matches=commandRows||[];
+    }
     showAppShell();renderNav();renderPage(state.page);
     if(isGlobalAdmin())kickNotificationDispatcher();
     return true;
@@ -171,6 +178,7 @@ function showMaintenanceScreen() {
   }
   const pageMeta = {
     dashboard:["MATCH OPERATIONS","Overview","Operational status based on records visible to your assigned role."],
+    command:["MATCHDAY OPERATIONS","Command Centre","Central readiness, reporting deadlines and escalation status across your permitted competitions."],
     matches:["FIXTURES & APPOINTMENTS","Matches","Official match schedule and appointed match officials."],
     competitions:["COMPETITION SETUP","Competitions","Competition records registered in this independent workspace."],
     clubs:["CLUB DIRECTORY","Clubs","Club details within competitions you are permitted to access."],
@@ -191,9 +199,10 @@ function showMaintenanceScreen() {
     else if (page === "developer") page="dashboard";
     if (!pageMeta[page]) page="dashboard";
     if (page === "access" && !hasRole("super_admin")) page = "dashboard";
+    if (page === "command" && !state.memberships.some(m=>["super_admin","slfa_admin","competition_admin","read_only_auditor"].includes(m.role))) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {dashboard:renderDashboard,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
+    const renderers = {dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
     applySystemMode();
@@ -214,6 +223,120 @@ function showMaintenanceScreen() {
   function table(headers,rows,emptyText="No records found.") {
     return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+(rows.length?rows.join(""):'<tr><td colspan="'+headers.length+'" class="empty-cell">'+esc(emptyText)+'</td></tr>')+'</tbody></table></div>';
   }
+
+  function buildCommandCentreModel() {
+    const now=Date.now(),day=86400000;
+    const end=now+Number(state.command_days||14)*day;
+    const competition=state.command_competition||"all";
+    const rows=(state.command_matches||[]).filter(x=>{
+      const kickoff=new Date(x.kickoff_at).getTime();
+      return kickoff>=now-7*day&&kickoff<=end&&(competition==="all"||x.competition_id===competition);
+    }).map(x=>{
+      const kickoff=new Date(x.kickoff_at).getTime(),future=kickoff>=now;
+      const sheetOk=s=>["submitted","under_review","approved","locked"].includes(String(s||"").toLowerCase());
+      const refReportOk=s=>["submitted","under_review","reviewed"].includes(String(s||"").toLowerCase());
+      const commReportOk=s=>["submitted","reviewed"].includes(String(s||"").toLowerCase());
+      const homeSheetOk=sheetOk(x.home_team_sheet_status),awaySheetOk=sheetOk(x.away_team_sheet_status);
+      const hasVenue=Boolean(x.venue_name),hasReferee=Boolean(x.referee_assigned),hasCommissioner=Boolean(x.commissioner_assigned);
+      const preMatchReady=hasVenue&&hasReferee&&hasCommissioner&&homeSheetOk&&awaySheetOk;
+      const issues=[],actions=[];
+      if(!hasVenue)issues.push("Venue not assigned");
+      if(!hasReferee)issues.push("Referee not appointed");
+      if(!hasCommissioner)issues.push("Match Commissioner not appointed");
+      const addDeadlineAction=(type,deadline,reason)=>{
+        const at=new Date(deadline).getTime(),overdue=Number.isFinite(at)&&at<now,dueSoon=Number.isFinite(at)&&at<=now+day;
+        actions.push({type,deadline,reason,overdue,dueSoon});
+      };
+      if(!homeSheetOk){
+        const reason="Home team sheet · "+(x.home_club_name||"Home club");
+        issues.push((new Date(x.team_sheet_deadline_at).getTime()<now?"Overdue: ":"Pending: ")+reason);
+        addDeadlineAction("Team sheet",x.team_sheet_deadline_at,reason);
+      }
+      if(!awaySheetOk){
+        const reason="Away team sheet · "+(x.away_club_name||"Away club");
+        issues.push((new Date(x.team_sheet_deadline_at).getTime()<now?"Overdue: ":"Pending: ")+reason);
+        addDeadlineAction("Team sheet",x.team_sheet_deadline_at,reason);
+      }
+      if(!future&&x.referee_assigned&&!refReportOk(x.referee_report_status)){
+        const reason=x.referee_report_status==="returned"?"Referee report returned for correction":"Referee report outstanding";
+        issues.push(reason);
+        addDeadlineAction("Referee report",x.referee_report_deadline_at,reason);
+      }
+      if(!future&&x.commissioner_assigned&&!commReportOk(x.commissioner_report_status)){
+        const reason=x.commissioner_report_status==="returned"?"Commissioner report returned for correction":"Commissioner report outstanding";
+        issues.push(reason);
+        addDeadlineAction("Commissioner report",x.commissioner_report_deadline_at,reason);
+      }
+      const openIncidents=Number(x.open_incidents||0);
+      if(openIncidents)issues.push(openIncidents+" incident(s) require follow-up");
+      const overdueActions=actions.filter(a=>a.overdue).length;
+      const dueSoonActions=actions.filter(a=>!a.overdue&&a.dueSoon).length;
+      let status="ready";
+      if(future){
+        status=preMatchReady?"ready":(overdueActions||!hasVenue||!hasReferee||!hasCommissioner?"attention":"preparation");
+      }else{
+        status=overdueActions?"overdue":(issues.length?"follow_up":"complete");
+      }
+      return {...x,future,homeSheetOk,awaySheetOk,preMatchReady,issues,actions,openIncidents,overdueActions,dueSoonActions,status};
+    });
+    const actionItems=rows.flatMap(r=>r.actions.map(a=>({...a,match:r}))).sort((a,b)=>new Date(a.deadline)-new Date(b.deadline));
+    const summary={matches:rows.length,upcoming:rows.filter(r=>r.future).length,ready:rows.filter(r=>r.future&&r.preMatchReady).length,
+      attention:rows.filter(r=>r.status==="attention"||r.status==="overdue"||r.status==="follow_up").length,
+      overdue:actionItems.filter(a=>a.overdue).length,dueSoon:actionItems.filter(a=>!a.overdue&&a.dueSoon).length,
+      incidents:rows.reduce((n,r)=>n+r.openIncidents,0),reviews:rows.reduce((n,r)=>n+Number(r.pending_reviews||0),0)};
+    const groups=new Map();
+    rows.forEach(r=>{
+      const key=r.competition_id||"unknown";
+      if(!groups.has(key))groups.set(key,{id:key,name:r.competition_name||"Competition",matches:0,ready:0,overdue:0,incidents:0});
+      const g=groups.get(key);g.matches++;if(r.future&&r.preMatchReady)g.ready++;g.overdue+=r.overdueActions;g.incidents+=r.openIncidents;
+    });
+    return {rows,actionItems,summary,groups:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+  }
+  function commandStatusLabel(status) {
+    return ({ready:"Ready",attention:"Needs attention",preparation:"In preparation",overdue:"Overdue",follow_up:"Post-match follow-up",complete:"Complete"})[status]||status;
+  }
+  function renderCommandCentre() {
+    const model=buildCommandCentreModel(),s=model.summary;
+    const competitions=state.competitions.filter(c=>model.rows.some(r=>r.competition_id===c.id));
+    const compOptions=state.competitions.map(c=>'<option value="'+esc(c.id)+'" '+(state.command_competition===c.id?'selected':"")+'>'+esc(c.name)+'</option>').join("");
+    const matchRows=model.rows.map(r=>{
+      const n=matchNames({home_club_id:r.home_club_id,away_club_id:r.away_club_id,competition_id:r.competition_id});
+      const issueText=r.issues.length?r.issues.slice(0,3).map(esc).join("<br>")+(r.issues.length>3?"<br>+"+(r.issues.length-3)+" more":""):"No outstanding checks";
+      const sheetText='<strong>Home:</strong> '+statusPill(r.home_team_sheet_status||"missing")+'<br><strong>Away:</strong> '+statusPill(r.away_team_sheet_status||"missing");
+      const reportText='Ref: '+esc(r.referee_report_status||"pending")+'<br>Commissioner: '+esc(r.commissioner_report_status||"pending");
+      return '<tr><td class="td-strong">'+esc(r.match_number||"—")+'<small class="command-subline">'+esc(r.competition_name||n.competition)+'</small></td>'+
+        '<td class="td-strong">'+esc(r.home_club_name||n.home)+' vs '+esc(r.away_club_name||n.away)+'</td><td>'+safeDate(r.kickoff_at)+'</td>'+
+        '<td>'+esc(r.venue_name||"Not assigned")+'</td><td><span class="command-state '+esc(r.status)+'">'+esc(commandStatusLabel(r.status))+'</span></td>'+
+        '<td>'+sheetText+'</td><td>Referee: '+(r.referee_assigned?"Appointed":"Missing")+'<br>Commissioner: '+(r.commissioner_assigned?"Appointed":"Missing")+'</td>'+
+        '<td>'+reportText+'</td><td>'+r.openIncidents+'</td><td>'+issueText+'</td></tr>';
+    });
+    const compRows=model.groups.map(g=>'<tr><td class="td-strong">'+esc(g.name)+'</td><td>'+g.matches+'</td><td>'+g.ready+'</td><td>'+(g.overdue?'<span class="command-number danger">'+g.overdue+'</span>':"0")+'</td><td>'+g.incidents+'</td></tr>');
+    const alertRows=model.actionItems.filter(a=>a.dueSoon||a.overdue).slice(0,30).map(a=>{
+      const m=a.match,n=matchNames({home_club_id:m.home_club_id,away_club_id:m.away_club_id,competition_id:m.competition_id});
+      return '<tr><td>'+statusPill(a.overdue?"overdue":"due soon")+'</td><td class="td-strong">'+esc(m.home_club_name||n.home)+' vs '+esc(m.away_club_name||n.away)+'</td><td>'+esc(a.type)+'</td><td>'+esc(a.reason)+'</td><td>'+safeDate(a.deadline)+'</td></tr>';
+    });
+    return '<div class="command-toolbar"><div><strong>Operational window</strong><p class="muted">Last 7 days and the selected upcoming period · times shown in Freetown time.</p></div><div class="command-filters">'+
+      '<label>Upcoming horizon<select data-command-filter="days"><option value="7" '+(state.command_days===7?'selected':"")+'>7 days</option><option value="14" '+(state.command_days===14?'selected':"")+'>14 days</option><option value="30" '+(state.command_days===30?'selected':"")+'>30 days</option><option value="90" '+(state.command_days===90?'selected':"")+'>90 days</option></select></label>'+
+      '<label>Competition<select data-command-filter="competition"><option value="all" '+(state.command_competition==="all"?'selected':"")+'>All permitted competitions</option>'+compOptions+'</select></label>'+
+      '<button class="button light small" data-action="export-command-centre">Export CSV</button></div></div>'+
+      '<div class="stats-grid">'+card("Matches in window",s.matches,"Visible match records","⚽")+card("Upcoming fixtures",s.upcoming,"Within selected horizon","◷")+card("Matchday ready",s.ready,"Upcoming matches with all pre-match checks","✓")+card("Needs attention",s.attention,"Matches with incomplete or unresolved actions","!")+card("Overdue actions",s.overdue,"Past configured submission deadlines","⌛")+card("Due within 24 hours",s.dueSoon,"Outstanding submissions nearing deadline","◴")+card("Open incidents",s.incidents,"Disciplinary / operational follow-up","⚑")+card("Pending reviews",s.reviews,"Submitted records awaiting review","▤")+'</div>'+
+      '<section class="panel command-panel"><div class="panel-head"><div><h3>Competition performance</h3><p>Readiness, overdue submissions and open incidents by competition.</p></div></div>'+
+      table(["Competition","Matches","Ready","Overdue actions","Open incidents"],compRows,"No competition matches fall within this reporting window.")+'</section>'+
+      '<section class="table-panel command-panel"><div class="toolbar"><div class="table-head"><div><h3>Match readiness register</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Venue, referee, commissioner, both club team sheets and post-match reports.</p></div></div><div class="table-actions"><button class="button light small" data-page="compliance">Open compliance register</button><button class="button light small" data-page="review">Open review centre</button></div></div>'+
+      table(["Match no. / competition","Fixture","Kick-off","Venue","Readiness","Team sheets","Appointments","Reports","Open cases","Outstanding checks"],matchRows,"No matches found for the selected period and competition.")+'</section>'+
+      '<section class="table-panel command-panel"><div class="panel-head"><div><h3>Deadline escalation watch</h3><p>Outstanding team sheets and post-match reports that are overdue or due in the next 24 hours. Automated queue checks run independently of this screen.</p></div></div>'+
+      table(["Priority","Fixture","Item","Outstanding action","Deadline (Freetown)"],alertRows,"No overdue or next-24-hour submission alerts are currently recorded.")+'</section>'+
+      '<p class="command-footnote">This dashboard uses competition and record permissions already assigned to your account. The date window excludes cancelled and abandoned matches; the last 7 days remain visible to track late post-match obligations.</p>';
+  }
+  function exportCommandCentreCsv() {
+    const model=buildCommandCentreModel();
+    const data=[["Competition","Match number","Home club","Away club","Kick-off (Freetown)","Venue","Readiness","Home team sheet","Away team sheet","Referee appointed","Commissioner appointed","Referee report","Commissioner report","Open incidents","Pending reviews","Outstanding checks"]];
+    model.rows.forEach(r=>data.push([r.competition_name,r.match_number,r.home_club_name,r.away_club_name,new Date(r.kickoff_at).toISOString(),r.venue_name,commandStatusLabel(r.status),r.home_team_sheet_status,r.away_team_sheet_status,r.referee_assigned?"Yes":"No",r.commissioner_assigned?"Yes":"No",r.referee_report_status,r.commissioner_report_status,r.openIncidents,r.pending_reviews,r.issues.join("; ")]));
+    const csv=data.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");
+    a.href=url;a.download="slfa-matchday-command-centre.csv";a.click();URL.revokeObjectURL(url);toast("Command Centre CSV exported.");
+  }
+
   function renderDashboard() {
     const upcoming=state.matches.filter(m=>new Date(m.kickoff_at)>=new Date()&&!["cancelled","completed"].includes(m.status));
     const pending=[...state.referee_reports,...state.match_commissioner_reports].filter(r=>r.status==="submitted").length;
@@ -1071,12 +1194,19 @@ function showMaintenanceScreen() {
   if($("#maintenance-retry"))$("#maintenance-retry").addEventListener("click",async()=>{try{await loadData();}catch(e){toast(errorMessage(e),"error");}});
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $("#main-nav").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(b){renderPage(b.dataset.page);$("#sidebar").classList.remove("open");}});
+  $("#page-content").addEventListener("change",e=>{
+    const filter=e.target.closest("[data-command-filter]");
+    if(!filter)return;
+    if(filter.dataset.commandFilter==="days")state.command_days=Number(filter.value)||14;
+    if(filter.dataset.commandFilter==="competition")state.command_competition=filter.value||"all";
+    renderPage("command");
+  });
   $("#page-content").addEventListener("click",e=>{
     const b=e.target.closest("[data-page],[data-action]");if(!b)return;
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
     if(state.user?.id)recordActivity("ui_action",state.page,{action:a,page_target:b.dataset.page||null,record_id:b.dataset.id||null,match_id:b.dataset.match||null});
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="export-command-centre")exportCommandCentreCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
