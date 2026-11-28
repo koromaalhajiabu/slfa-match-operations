@@ -1191,7 +1191,7 @@ function showMaintenanceScreen() {
     openModal("Register club","Add a club under an existing competition.",modalForm("club-form",
       '<div class="form-grid"><div class="field full"><label>Competition<select name="competition_id" required><option value="">Select competition</option>'+options(state.competitions)+'</select></label></div>'+
       field("Club name","name","text",'required maxlength="150"')+field("Short name","short_name","text",'maxlength="25" placeholder="Optional"')+
-      field("Contact email","contact_email","email",'placeholder="Optional"')+'<div class="field full"><label>Club crest (optional)<input type="file" name="crest_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label><small>Required for every new club. PNG, JPG or WebP · maximum 2 MB.</small></div></div>'));
+      field("Contact email","contact_email","email",'placeholder="Optional"')+'<div class="field full"><label>Official club crest<input type="file" name="crest_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label><small>Required for every new club. PNG, JPG or WebP · maximum 2 MB.</small></div></div>'));
   }
   function newMatch() {
     openModal("Schedule match","Create the fixture and assign match officials using their Supabase Auth user IDs.",modalForm("match-form",
