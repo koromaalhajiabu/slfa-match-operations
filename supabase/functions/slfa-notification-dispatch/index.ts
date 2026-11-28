@@ -219,6 +219,71 @@ async function dispatchPending(secrets: SecretMap, maxRows = 40) {
   return { processed, results };
 }
 
+
+async function scanStorageUsage() {
+  const { data: buckets, error: bucketError } = await admin.storage.listBuckets();
+  if (bucketError) throw new Error("Storage bucket inventory failed: " + bucketError.message);
+  let objectCount = 0;
+  let bytesScanned = 0;
+  let scanComplete = true;
+  let foldersScanned = 0;
+  const maxObjects = 2000;
+  const maxFolders = 500;
+
+  for (const bucket of buckets ?? []) {
+    const pendingFolders = [""];
+    while (pendingFolders.length) {
+      const folder = pendingFolders.shift() ?? "";
+      foldersScanned += 1;
+      if (foldersScanned > maxFolders || objectCount >= maxObjects) {
+        scanComplete = false;
+        break;
+      }
+      for (let offset = 0; ; offset += 100) {
+        const limit = Math.min(100, maxObjects - objectCount);
+        if (limit <= 0) {
+          scanComplete = false;
+          break;
+        }
+        const { data: items, error } = await admin.storage.from(bucket.id).list(folder, {
+          limit,
+          offset,
+          sortBy: { column: "name", order: "asc" },
+        });
+        if (error) throw new Error("Storage inventory failed for bucket " + bucket.id + ": " + error.message);
+        const rows = items ?? [];
+        for (const item of rows) {
+          if (item.id === null) {
+            pendingFolders.push(folder ? folder + "/" + item.name : item.name);
+          } else {
+            objectCount += 1;
+            const size = Number(item.metadata?.size ?? 0);
+            if (Number.isFinite(size) && size > 0) bytesScanned += size;
+          }
+        }
+        if (rows.length < limit) break;
+        if (objectCount >= maxObjects) {
+          scanComplete = false;
+          break;
+        }
+      }
+      if (!scanComplete) break;
+    }
+    if (!scanComplete) break;
+  }
+
+  return {
+    ok: true,
+    bucket_count: buckets?.length ?? 0,
+    object_count: objectCount,
+    object_count_scanned: objectCount,
+    bytes_scanned: bytesScanned,
+    folders_scanned: foldersScanned,
+    scan_complete: scanComplete,
+    scan_cap_objects: maxObjects,
+  };
+}
+
 async function handleRequest(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
@@ -253,6 +318,68 @@ async function handleRequest(req: Request) {
         sms: Boolean(secrets.TWILIO_ACCOUNT_SID && secrets.TWILIO_AUTH_TOKEN && secrets.TWILIO_FROM_NUMBER),
         push: Boolean(secrets.VAPID_PUBLIC_KEY && secrets.VAPID_PRIVATE_KEY && secrets.VAPID_SUBJECT),
         githubDeploy: Boolean(secrets.GITHUB_DEPLOY_TOKEN),
+      });
+    }
+
+
+    if (action === "health") {
+      if (!caller?.developer) return json({ error: "Developer access required." }, 403);
+      const databaseStarted = performance.now();
+      const { data: control, error: databaseError } = await admin
+        .from("system_controls")
+        .select("current_version,operating_state,updated_at")
+        .eq("id", 1)
+        .single();
+      if (databaseError) throw new Error("Database health query failed: " + databaseError.message);
+      const databaseLatencyMs = Math.round(performance.now() - databaseStarted);
+      const secrets = await getSecrets();
+      const storage = await scanStorageUsage();
+      const { data: failedRows, error: failedError } = await admin
+        .from("notification_outbox")
+        .select("id,title,last_error,last_attempt_at,created_at")
+        .eq("overall_status", "failed")
+        .order("last_attempt_at", { ascending: false })
+        .limit(6);
+      if (failedError) throw new Error("Notification failure history could not be read: " + failedError.message);
+      const { data: errorEvents, error: eventError } = await admin
+        .from("system_activity_logs")
+        .select("id,event_type,page,occurred_at")
+        .or("event_type.ilike.%error%,event_type.ilike.%fail%")
+        .order("occurred_at", { ascending: false })
+        .limit(6);
+      if (eventError) throw new Error("Application error history could not be read: " + eventError.message);
+      const redact = (value: unknown) => String(value ?? "")
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email redacted]")
+        .replace(/\+?\d[\d\s().-]{7,}\d/g, "[number redacted]")
+        .slice(0, 240);
+      const recentErrors = [
+        ...(failedRows ?? []).map((row: any) => ({
+          source: "Notification delivery",
+          event: row.title || "Failed notification",
+          description: redact(row.last_error || "Delivery attempt failed."),
+          occurred_at: row.last_attempt_at || row.created_at,
+        })),
+        ...(errorEvents ?? []).map((row: any) => ({
+          source: "Application activity",
+          event: row.event_type,
+          description: "Recorded error event on " + (row.page || "the application"),
+          occurred_at: row.occurred_at,
+        })),
+      ].sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime()).slice(0, 10);
+      return json({
+        ok: true,
+        function: "slfa-notification-dispatch",
+        checked_at: new Date().toISOString(),
+        database: { current_version: control.current_version, operating_state: control.operating_state, latency_ms: databaseLatencyMs },
+        storage,
+        provider_status: {
+          email: Boolean(secrets.RESEND_API_KEY && secrets.RESEND_FROM_EMAIL),
+          sms: Boolean(secrets.TWILIO_ACCOUNT_SID && secrets.TWILIO_AUTH_TOKEN && secrets.TWILIO_FROM_NUMBER),
+          push: Boolean(secrets.VAPID_PUBLIC_KEY && secrets.VAPID_PRIVATE_KEY && secrets.VAPID_SUBJECT),
+          githubDeploy: Boolean(secrets.GITHUB_DEPLOY_TOKEN),
+        },
+        error_counts: { failed_notifications: failedRows?.length ?? 0, application_error_events: errorEvents?.length ?? 0 },
+        recent_errors: recentErrors,
       });
     }
 
