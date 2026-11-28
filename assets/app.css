@@ -507,3 +507,10 @@ body:before{
 .match-teams .club-crest{border-radius:50%;background:#fff}
 #page-content .table-panel .club-cell strong{font-size:12px}
 #page-content .table-panel td{vertical-align:middle}
+
+.fixture-clubs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fixture-clubs strong{font-size:11px;white-space:nowrap}
+.fixture-clubs>span:not(.club-crest-placeholder){font-size:10px;color:#8290a0}
+.accreditation-inline{display:inline-block;margin-left:6px;font-size:9px;font-weight:750}
+.accreditation-inline.valid{color:#16834d}
+.accreditation-inline.invalid{color:#b54747}
