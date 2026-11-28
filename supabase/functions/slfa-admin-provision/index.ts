@@ -47,6 +47,18 @@ Deno.serve(async (req: Request) => {
     const caller = await authenticate(req);
     if (!caller) return json({ error: "A valid signed-in SLFA session is required." }, 401);
     const body = await req.json().catch(() => ({}));
+    if (body?.action === "health") {
+      if (!caller.developer) return json({ error: "Developer access required." }, 403);
+      const started = performance.now();
+      const { error } = await admin.from("system_controls").select("id").eq("id", 1).single();
+      if (error) throw new Error("Provisioning health query failed: " + error.message);
+      return json({
+        ok: true,
+        function: "slfa-admin-provision",
+        checked_at: new Date().toISOString(),
+        database_latency_ms: Math.round(performance.now() - started),
+      });
+    }
     if (body?.action !== "invite") return json({ error: "Unknown action." }, 400);
     const email = String(body?.email ?? "").trim().toLowerCase();
     const displayName = String(body?.display_name ?? "").trim();
