@@ -514,3 +514,20 @@ body:before{
 .accreditation-inline{display:inline-block;margin-left:6px;font-size:9px;font-weight:750}
 .accreditation-inline.valid{color:#16834d}
 .accreditation-inline.invalid{color:#b54747}
+
+/* v1.11.0 — installable PWA */
+.pwa-install-button{white-space:nowrap}
+#pwa-install-auth{margin-top:0}
+#pwa-network-status.is-offline{color:#b54747}
+#pwa-network-status.is-offline i{background:#d65b5b;box-shadow:0 0 0 4px rgba(214,91,91,.12)}
+.pwa-help{font-size:12px;line-height:1.7;color:#65748a}
+.pwa-help ol{padding-left:20px}
+.pwa-help li{margin:7px 0}
+@media(max-width:720px){
+ #pwa-install-top{padding:8px 9px;font-size:10px}
+ .topbar{gap:8px;padding:0 13px}
+ .topbar-actions{gap:8px}
+ .live-indicator{font-size:0;gap:0}
+ .live-indicator i{width:8px;height:8px}
+ .user-chip{display:none}
+}
