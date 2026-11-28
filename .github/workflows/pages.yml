@@ -33,7 +33,7 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     environment:
-      name: github-pages
+      name: slfa-match-operations-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out source
@@ -48,4 +48,4 @@ jobs:
           path: .
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v4\n        with:\n          artifact_name: slfa-match-operations-pages
