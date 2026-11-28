@@ -621,7 +621,7 @@ function showMaintenanceScreen() {
       field("Issuing authority","issuing_authority","text",'required maxlength="150" placeholder="e.g. SLFA / CAF / FIFA"')+
       field("Date issued","issued_on","date","")+
       field("Expiry date","expires_on","date","required")+
-      '<div class="field full"><label>Accreditation document (PDF, JPG or PNG)<input type="file" name="accreditation_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><small>Maximum 10 MB. The file is stored privately and only the official and authorised administrators can access it.</small></div></div>';
+      '<div class="field full"><label>Accreditation document (PDF, JPG or PNG)<input type="file" name="accreditation_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required></label><small>Required evidence · maximum 10 MB. The file is stored privately and only the official and authorised administrators can access it.</small></div></div>';
     openModal("Submit official accreditation","Submit your current referee or match commissioner credentials for SLFA verification.",modalForm("official-accreditation-form",body,"Submit for verification"));
   }
   function reviewAccreditation(id) {
