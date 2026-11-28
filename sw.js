@@ -1,4 +1,4 @@
-const CACHE_NAME = "slfa-match-operations-shell-v1.11.0";
+const CACHE_NAME = "slfa-match-operations-shell-v1.12.1";
 const APP_SHELL = [
   "./",
   "./index.html",
