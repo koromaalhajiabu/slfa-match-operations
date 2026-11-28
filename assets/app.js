@@ -9,7 +9,7 @@
   const db = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
-  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], match_events:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, technical_health:null, technical_health_loading:false, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
+  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], official_accreditations:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], match_events:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, technical_health:null, technical_health_loading:false, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
     ["admin","⚙","SLFA Administration",["super_admin","slfa_admin"]],
@@ -17,7 +17,8 @@
     ["command","◈","Command Centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
     ["matches","⚽","Matches",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["competitions","◫","Competitions",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
-    ["clubs","♧","Clubs",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
+    ["clubs","♧","Clubs",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
+    ["accreditation","▣","Official accreditation",["super_admin","slfa_admin","competition_admin","referee","match_commissioner","read_only_auditor"]],
     ["players","♙","Player register",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["teamSheets","▤","Electronic team sheets",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["referee","◉","Referee reports",["super_admin","slfa_admin","competition_admin","referee","read_only_auditor"]],
@@ -96,8 +97,8 @@
     }
 
     if (hasRole("developer")) {
-      const tables=["access_requests","user_memberships","competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","match_events","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials","system_releases","system_control_events","system_activity_logs","notification_outbox","user_notification_preferences"];
-      const order={access_requests:"requested_at",user_memberships:"created_at",competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",match_events:"recorded_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at",system_releases:"created_at",system_control_events:"occurred_at",system_activity_logs:"occurred_at",notification_outbox:"created_at",user_notification_preferences:"updated_at"};
+      const tables=["access_requests","user_memberships","competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","match_events","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials","official_accreditations","system_releases","system_control_events","system_activity_logs","notification_outbox","user_notification_preferences"];
+      const order={access_requests:"requested_at",user_memberships:"created_at",competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",match_events:"recorded_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at",official_accreditations:"created_at",system_releases:"created_at",system_control_events:"occurred_at",system_activity_logs:"occurred_at",notification_outbox:"created_at",user_notification_preferences:"updated_at"};
       const loaded=await Promise.all(tables.map(async t=>[t,await runQuery(t,"*",order[t])]));
       loaded.forEach(([t,rows])=>{if(t==="user_memberships")state.all_memberships=rows;else if(t==="user_notification_preferences")state.notification_preferences=rows.find(x=>x.user_id===state.user.id)||null;else state[t]=rows;});
       state.audit_offset=state.audit_logs.length;
@@ -122,8 +123,8 @@
       state.access_requests = [];
       state.all_memberships = [];
     }
-    const tables = ["competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","match_events","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials","notification_outbox","user_notification_preferences"];
-    const order = {competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",match_events:"recorded_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at",notification_outbox:"created_at",user_notification_preferences:"updated_at"};
+    const tables = ["competitions","clubs","venues","matches","players","team_sheets","team_sheet_players","referee_reports","match_commissioner_reports","match_incidents","match_events","report_reviews","report_attachments","player_suspensions","audit_logs","match_officials","official_accreditations","notification_outbox","user_notification_preferences"];
+    const order = {competitions:"created_at",clubs:"created_at",venues:"created_at",matches:"kickoff_at",players:"created_at",team_sheets:"created_at",team_sheet_players:"created_at",referee_reports:"created_at",match_commissioner_reports:"created_at",match_incidents:"created_at",match_events:"recorded_at",report_reviews:"created_at",report_attachments:"created_at",player_suspensions:"created_at",audit_logs:"occurred_at",match_officials:"created_at",official_accreditations:"created_at",notification_outbox:"created_at",user_notification_preferences:"updated_at"};
     const loaded = await Promise.all(tables.map(async t => [t,await runQuery(t,"*",order[t])]));
     loaded.forEach(([t,rows])=>{if(t==="user_notification_preferences")state.notification_preferences=rows.find(x=>x.user_id===state.user.id)||null;else if(t==="notification_outbox")state.notification_outbox=rows;else state[t]=rows;});
     state.matches.sort((a,b)=>new Date(a.kickoff_at)-new Date(b.kickoff_at));
@@ -321,7 +322,7 @@ function showMaintenanceScreen() {
       return;
     }
     if (roles.includes("super_admin") || roles.includes("slfa_admin")) {
-      const groups = [["OVERVIEW",["admin","dashboard","command"]],["COMPETITION SETUP",["competitions","clubs","players","matches"]],["MATCHDAY WORKFLOWS",["teamSheets","referee","commissioner","incidents","events","review","compliance"]],["GOVERNANCE",["access","audit","notifications"]]];
+      const groups = [["OVERVIEW",["admin","dashboard","command"]],["COMPETITION SETUP",["competitions","clubs","players","matches"]],["MATCHDAY WORKFLOWS",["teamSheets","referee","commissioner","incidents","events","review","compliance","accreditation"]],["GOVERNANCE",["access","audit","notifications"]]];
       $("#main-nav").innerHTML = groups.map(([heading,keys]) => {
         const items = visible.filter(item=>keys.includes(item[0]));
         return items.length ? '<div class="nav-group"><div class="nav-group-label">'+heading+'</div>'+links(items)+'</div>' : "";
@@ -336,7 +337,8 @@ function showMaintenanceScreen() {
     command:["MATCHDAY OPERATIONS","Command Centre","Central readiness, reporting deadlines and escalation status across your permitted competitions."],
     matches:["FIXTURES & APPOINTMENTS","Matches","Official match schedule and appointed match officials."],
     competitions:["COMPETITION SETUP","Competitions","Competition records registered in this independent workspace."],
-    clubs:["CLUB DIRECTORY","Clubs","Club details within competitions you are permitted to access."],
+    clubs:["CLUB DIRECTORY","Clubs","Club details, team crests and competition affiliations."],
+    accreditation:["OFFICIAL ELIGIBILITY","Official accreditation","Submit, verify and monitor referee and match commissioner accreditation, documents and expiry dates."],
     players:["PLAYER REGISTRATION","Player register","Registered player records and eligibility references."],
     teamSheets:["PRE-MATCH CONTROL","Electronic team sheets","Club submissions for match-day player selection."],
     referee:["OFFICIAL REPORTING","Referee reports","Submit and monitor official referee match reports."],
@@ -360,7 +362,7 @@ function showMaintenanceScreen() {
     if (page === "command" && !state.memberships.some(m=>["super_admin","slfa_admin","competition_admin","read_only_auditor"].includes(m.role))) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,events:renderMatchEvents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper,health:renderTechnicalHealth};
+    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,accreditation:renderOfficialAccreditation,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,events:renderMatchEvents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper,health:renderTechnicalHealth};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
     applySystemMode();
@@ -374,7 +376,8 @@ function showMaintenanceScreen() {
   }
   function matchRow(m,showStatus=true) {
     const n=matchNames(m);
-    return '<div class="match-row"><div class="match-time"><strong>'+dateOnly(m.kickoff_at)+'</strong>'+new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Freetown"}).format(new Date(m.kickoff_at))+'</div><div class="match-teams">'+esc(n.home)+' <span style="color:#8995a5;font-weight:400">vs</span> '+esc(n.away)+'<small>'+esc(n.competition)+(m.match_number?' · '+esc(m.match_number):"")+'</small></div><div class="score">'+(m.home_score ?? "—")+' : '+(m.away_score ?? "—")+'</div></div>';
+    const home=byId(state.clubs,m.home_club_id),away=byId(state.clubs,m.away_club_id);
+    return '<div class="match-row"><div class="match-time"><strong>'+dateOnly(m.kickoff_at)+'</strong>'+new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Freetown"}).format(new Date(m.kickoff_at))+'</div><div class="match-teams"><span class="match-team-crest">'+clubCrestMarkup(home,25)+esc(n.home)+'</span> <span style="color:#8995a5;font-weight:400">vs</span> <span class="match-team-crest">'+clubCrestMarkup(away,25)+esc(n.away)+'</span><small>'+esc(n.competition)+(m.match_number?' · '+esc(m.match_number):"")+'</small></div><div class="score">'+(m.home_score ?? "—")+' : '+(m.away_score ?? "—")+'</div></div>';
   }
   function statusPill(status) { return '<span class="status '+esc(status)+'">'+esc(String(status||"pending").replaceAll("_"," "))+'</span>'; }
   function empty(title,detail) { return '<div class="empty-state"><strong>'+esc(title)+'</strong>'+esc(detail)+'</div>'; }
@@ -561,9 +564,78 @@ function showMaintenanceScreen() {
     const rows=state.competitions.map(c=>'<tr><td class="td-strong">'+esc(c.name)+'</td><td>'+esc(c.competition_type)+'</td><td>'+esc(c.season_label||"—")+'</td><td>'+Number(c.max_named_substitutes??12)+' named</td><td>'+Number(c.max_substitutions??5)+' used · '+Number(c.substitution_opportunities??3)+' opportunities</td><td>'+statusPill(c.is_active?"active":"inactive")+'</td><td>'+(hasRole("super_admin")?'<button class="button light small" data-action="edit-competition" data-id="'+esc(c.id)+'">Edit rules</button>':"")+'</td></tr>');
     return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Competitions & match regulations</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Competition-specific squad and substitution settings</p></div></div>'+(hasRole("super_admin")||hasRole("slfa_admin")?'<button class="button primary small" data-action="new-competition">＋ Add competition</button>':"")+'</div>'+table(["Competition","Type","Season","Named substitutes","Substitutions","Status","Settings"],rows,"No competitions have been registered.")+'</section>';
   }
+  function clubCrestUrl(club) {
+    if(!club?.crest_path)return "";
+    return db.storage.from("slfa-club-crests").getPublicUrl(club.crest_path).data?.publicUrl||"";
+  }
+  function clubCrestMarkup(club,size=34) {
+    const url=clubCrestUrl(club);
+    return url?'<img class="club-crest" style="width:'+size+'px;height:'+size+'px" src="'+esc(url)+'" alt="'+esc(club?.name||"Club")+' crest" loading="lazy">':'<span class="club-crest-placeholder" style="width:'+size+'px;height:'+size+'px">'+esc((club?.short_name||club?.name||"CL").slice(0,2).toUpperCase())+'</span>';
+  }
+  function canManageClubCrest(club) {
+    return isAdmin() || state.memberships.some(m=>m.role==="club_manager"&&m.club_id===club.id);
+  }
   function renderClubs() {
-    const rows=state.clubs.map(c=>'<tr><td class="td-strong">'+esc(c.name)+'</td><td>'+esc(byId(state.competitions,c.competition_id)?.name||"—")+'</td><td>'+esc(c.short_name||"—")+'</td><td>'+esc(c.contact_email||"—")+'</td><td>'+statusPill(c.is_active?"active":"inactive")+'</td></tr>');
-    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Club directory</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Competition-affiliated clubs</p></div></div>'+(isAdmin()?'<button class="button primary small" data-action="new-club">＋ Add club</button>':"")+'</div>'+table(["Club","Competition","Short name","Contact","Status"],rows,"No clubs are visible for this account.")+'</section>';
+    const rows=state.clubs.map(c=>'<tr><td><div class="club-cell">'+clubCrestMarkup(c,38)+'<strong>'+esc(c.name)+'</strong></div></td><td>'+esc(byId(state.competitions,c.competition_id)?.name||"—")+'</td><td>'+esc(c.short_name||"—")+'</td><td>'+esc(c.contact_email||"—")+'</td><td>'+statusPill(c.is_active?"active":"inactive")+'</td><td>'+(canManageClubCrest(c)?'<button class="button light small" data-action="upload-club-crest" data-id="'+c.id+'">'+(c.crest_path?"Replace crest":"Upload crest")+'</button>':(c.crest_path?"Crest registered":"Crest missing"))+'</td></tr>');
+    return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Club directory</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Every registered team should have an official club crest. Upload PNG, JPG or WebP (maximum 2 MB).</p></div></div>'+(isAdmin()?'<button class="button primary small" data-action="new-club">＋ Add club</button>':"")+'</div>'+table(["Club & crest","Competition","Short name","Contact","Status","Crest"],rows,"No clubs are visible for this account.")+'</section>';
+  }
+  function renderOfficialAccreditation() {
+    const todayIso=new Date().toISOString().slice(0,10);
+    const rows=state.official_accreditations.map(a=>{
+      const expired=a.expires_on<todayIso;
+      const status=expired?"expired":a.status;
+      const evidence=a.document_path?'<button class="button light small" data-action="view-accreditation-document" data-id="'+a.id+'">View document</button>':"Not attached";
+      const review=isAdmin()?'<button class="button light small" data-action="review-accreditation" data-id="'+a.id+'">Review</button>':"—";
+      return '<tr><td class="td-strong">'+esc(a.official_name)+'</td><td>'+esc(roleNamesFor(a.official_role))+'</td><td>'+esc(a.accreditation_number)+'</td><td>'+esc(a.issuing_authority)+'</td><td>'+dateOnly(a.expires_on)+'</td><td>'+statusPill(status)+'</td><td>'+evidence+'</td><td>'+review+'</td></tr>';
+    });
+    const canSubmit=hasRole("referee")||hasRole("match_commissioner");
+    const verified=state.official_accreditations.filter(a=>a.status==="verified"&&a.expires_on>=todayIso).length;
+    const expired=state.official_accreditations.filter(a=>a.expires_on<todayIso).length;
+    return '<div class="stats-grid">'+card("Accreditation records",state.official_accreditations.length,"Visible to your account","▣")+card("Currently verified",verified,"Approved and not expired","✓")+card("Expired",expired,"Requires renewal or review","!")+'</div><section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Official accreditation register</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Accreditation status is not considered valid after its expiry date, even if previously verified.</p></div></div>'+(canSubmit?'<button class="button primary small" data-action="new-accreditation">＋ Submit accreditation</button>':"")+'</div>'+table(["Official","Role","Accreditation no.","Issuing authority","Expires","Status","Evidence","Action"],rows,"No accreditation records are available. Officials must submit their credentials for verification.")+'</section>';
+  }
+  function newAccreditation() {
+    const roles=[];
+    if(hasRole("referee"))roles.push(["referee","Referee"],["assistant_referee","Assistant Referee"],["fourth_official","Fourth Official"]);
+    if(hasRole("match_commissioner"))roles.push(["match_commissioner","Match Commissioner"]);
+    const roleOptions=roles.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("");
+    const membership=state.memberships.find(m=>["referee","match_commissioner"].includes(m.role));
+    const body='<div class="form-grid">'+
+      field("Official full name","official_name","text",'required maxlength="150" value="'+esc(membership?.display_name||state.user.email||"")+'"')+
+      '<div class="field"><label>Official role<select name="official_role" required>'+roleOptions+'</select></label></div>'+
+      '<div class="field full"><label>Competition (optional)<select name="competition_id"><option value="">Association-wide</option>'+options(state.competitions)+'</select></label></div>'+
+      field("Accreditation number","accreditation_number","text",'required maxlength="80"')+
+      field("Issuing authority","issuing_authority","text",'required maxlength="150" placeholder="e.g. SLFA / CAF / FIFA"')+
+      field("Date issued","issued_on","date","")+
+      field("Expiry date","expires_on","date","required")+
+      '<div class="field full"><label>Accreditation document (PDF, JPG or PNG)<input type="file" name="accreditation_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label><small>Maximum 10 MB. The file is stored privately and only the official and authorised administrators can access it.</small></div></div>';
+    openModal("Submit official accreditation","Submit your current referee or match commissioner credentials for SLFA verification.",modalForm("official-accreditation-form",body,"Submit for verification"));
+  }
+  function reviewAccreditation(id) {
+    const a=byId(state.official_accreditations,id);if(!a||!isAdmin())return;
+    const body='<input type="hidden" name="accreditation_id" value="'+a.id+'"><div class="form-grid"><div class="field"><label>Decision<select name="status" required><option value="verified">Verify accreditation</option><option value="rejected">Reject / request correction</option></select></label></div><div class="field full"><label>Review notes<textarea name="review_notes" maxlength="1000" required placeholder="Record verification reference or reason for rejection"></textarea></label></div></div>';
+    openModal("Review official accreditation",a.official_name+" · "+a.accreditation_number,modalForm("accreditation-review-form",body,"Save decision"));
+  }
+  async function viewAccreditationDocument(id) {
+    const a=byId(state.official_accreditations,id);if(!a?.document_path)return;
+    const {data,error}=await db.storage.from("slfa-official-documents").createSignedUrl(a.document_path,600);
+    if(error)throw error;
+    window.open(data.signedUrl||data.signedURL,"_blank","noopener");
+  }
+  async function storeClubCrest(clubId,file) {
+    if(!file?.size)return;
+    if(!["image/png","image/jpeg","image/webp"].includes(file.type))throw new Error("Use a PNG, JPG or WebP image for the club crest.");
+    if(file.size>2*1024*1024)throw new Error("Club crest must be 2 MB or smaller.");
+    const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+    const path=clubId+"/crest-"+Date.now()+"."+ext;
+    const {error:uploadError}=await db.storage.from("slfa-club-crests").upload(path,file,{upsert:true,contentType:file.type});
+    if(uploadError)throw uploadError;
+    const {error:updateError}=await db.from("clubs").update({crest_path:path}).eq("id",clubId);
+    if(updateError)throw updateError;
+  }
+  function uploadClubCrest(clubId) {
+    const club=byId(state.clubs,clubId);if(!club||!canManageClubCrest(club))throw new Error("You are not authorised to manage this club crest.");
+    const body='<input type="hidden" name="club_id" value="'+club.id+'"><div class="form-grid"><div class="field full"><label>Club crest image<input type="file" name="crest_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label><small>Square or near-square image recommended. PNG, JPG or WebP; maximum 2 MB.</small></div></div>';
+    openModal("Upload club crest",club.name,modalForm("club-crest-form",body,"Save club crest"));
   }
   function renderPlayers() {
     const rows=state.players.map(p=>{
@@ -1105,7 +1177,7 @@ function showMaintenanceScreen() {
     openModal("Register club","Add a club under an existing competition.",modalForm("club-form",
       '<div class="form-grid"><div class="field full"><label>Competition<select name="competition_id" required><option value="">Select competition</option>'+options(state.competitions)+'</select></label></div>'+
       field("Club name","name","text",'required maxlength="150"')+field("Short name","short_name","text",'maxlength="25" placeholder="Optional"')+
-      field("Contact email","contact_email","email",'placeholder="Optional"')+'</div>'));
+      field("Contact email","contact_email","email",'placeholder="Optional"')+'<div class="field full"><label>Club crest (optional)<input type="file" name="crest_file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"></label><small>PNG, JPG or WebP · maximum 2 MB. You can also add it later from the club directory.</small></div></div>'));
   }
   function newMatch() {
     openModal("Schedule match","Create the fixture and assign match officials using their Supabase Auth user IDs.",modalForm("match-form",
@@ -1374,8 +1446,22 @@ function showMaintenanceScreen() {
       if(error)throw error;
       toast("Operational role assigned and access request approved.");
     } else if(form.id==="club-form") {
-      const {error}=await db.from("clubs").insert({competition_id:data.competition_id,name:data.name,short_name:data.short_name||null,contact_email:data.contact_email||null,is_active:true});if(error)throw error;
-      toast("Club created.");
+      const {data:created,error}=await db.from("clubs").insert({competition_id:data.competition_id,name:data.name,short_name:data.short_name||null,contact_email:data.contact_email||null,is_active:true}).select("*").single();if(error)throw error;
+      if(fd.get("crest_file")?.size)await storeClubCrest(created.id,fd.get("crest_file"));
+      toast("Club created and saved.");
+    } else if(form.id==="club-crest-form") {
+      await storeClubCrest(data.club_id,fd.get("crest_file"));
+      toast("Club crest uploaded and linked to the club.");
+    } else if(form.id==="official-accreditation-form") {
+      const attachment=fd.get("accreditation_file");let documentPath=null;
+      if(attachment?.size){if(attachment.size>10*1024*1024)throw new Error("Accreditation document must be 10 MB or smaller.");if(!["application/pdf","image/jpeg","image/png"].includes(attachment.type))throw new Error("Use PDF, JPG or PNG for accreditation evidence.");const safe=attachment.name.replace(/[^a-zA-Z0-9._-]/g,"_");documentPath=state.user.id+"/"+Date.now()+"_"+safe;const {error:uploadError}=await db.storage.from("slfa-official-documents").upload(documentPath,attachment,{contentType:attachment.type,upsert:false});if(uploadError)throw uploadError;}
+      const payload={official_user_id:state.user.id,competition_id:data.competition_id||null,official_name:data.official_name.trim(),official_role:data.official_role,accreditation_number:data.accreditation_number.trim(),issuing_authority:data.issuing_authority.trim(),issued_on:data.issued_on||null,expires_on:data.expires_on,document_path:documentPath,status:"pending"};
+      const {error}=await db.from("official_accreditations").insert(payload);if(error)throw error;
+      toast("Accreditation submitted for SLFA verification.");
+    } else if(form.id==="accreditation-review-form") {
+      if(!isAdmin())throw new Error("Only authorised SLFA administrators can review accreditation.");
+      const {error}=await db.from("official_accreditations").update({status:data.status,review_notes:data.review_notes.trim(),reviewed_by:state.user.id,reviewed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",data.accreditation_id);if(error)throw error;
+      toast("Official accreditation decision saved.");
     } else if(form.id==="match-form") {
       if(data.home_club_id===data.away_club_id)throw new Error("Home and away clubs must be different.");
       const payload={competition_id:data.competition_id,home_club_id:data.home_club_id,away_club_id:data.away_club_id,venue_id:data.venue_id||null,match_number:data.match_number||null,kickoff_at:dt(data.kickoff_at),status:"scheduled",referee_user_id:data.referee_user_id||null,commissioner_user_id:data.commissioner_user_id||null,created_by:state.user.id};
@@ -1545,7 +1631,7 @@ function showMaintenanceScreen() {
     if(a==="refresh-tech-health")refreshTechnicalHealth().catch(err=>{state.technical_health_loading=false;toast(errorMessage(err),"error");renderPage("health");});
     if(a==="admin-refresh"){loadData().then(()=>renderPage("admin")).catch(err=>toast(errorMessage(err),"error"));}
     if(a==="provision-slfa-admin")openSLFAInvitation();
-    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="print-team-sheet")printTeamSheet(b.dataset.id);if(a==="verify-team-sheet")verifyTeamSheet(b.dataset.id,b.dataset.stage,b.dataset.decision).catch(err=>toast(errorMessage(err),"error"));if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="new-match-event")newMatchEvent();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="export-command-centre")exportCommandCentreCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
+    if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="upload-club-crest")uploadClubCrest(b.dataset.id);if(a==="new-accreditation")newAccreditation();if(a==="review-accreditation")reviewAccreditation(b.dataset.id);if(a==="view-accreditation-document")viewAccreditationDocument(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="print-team-sheet")printTeamSheet(b.dataset.id);if(a==="verify-team-sheet")verifyTeamSheet(b.dataset.id,b.dataset.stage,b.dataset.decision).catch(err=>toast(errorMessage(err),"error"));if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="new-match-event")newMatchEvent();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="export-command-centre")exportCommandCentreCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
   $("#modal-content").addEventListener("submit",async e=>{
