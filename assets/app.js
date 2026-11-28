@@ -596,7 +596,7 @@ function showMaintenanceScreen() {
     return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match commissioner reports</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Venue, safety, administration and official observations</p></div></div>'+(hasRole("match_commissioner")||isGlobalAdmin()?'<button class="button primary small" data-action="new-commissioner-report">＋ Submit report</button>':"")+'</div>'+table(["Fixture","Kick-off","Status","Submitted","Action"],rows,"No commissioner reports are available.")+'</section>';
   }
   const eventLabels={kickoff:"Kick-off",half_time:"Half-time",second_half:"Second-half",full_time:"Full-time",goal:"Goal",own_goal:"Own goal",penalty_scored:"Penalty scored",penalty_missed:"Penalty missed",yellow_card:"Yellow card",second_yellow:"Second yellow",red_card:"Red card",substitution:"Substitution",injury:"Injury",stoppage:"Stoppage",added_time:"Added time",abandoned:"Match abandoned",postponed:"Match postponed",correction:"Correction"};
-  function eventCanRecord(){return isAdmin()||hasRole("referee");}
+  function eventCanRecord(){return isAdmin()||(hasRole("referee")&&state.matches.some(m=>m.referee_user_id===state.user.id||state.match_officials.some(o=>o.match_id===m.id&&o.official_user_id===state.user.id&&["appointed","accepted"].includes(o.appointment_status)&&["referee","main_referee","match_referee"].includes(String(o.official_role||"").toLowerCase()))));}
   function renderMatchEvents(){
     const rows=[...state.match_events].sort((a,b)=>new Date(b.recorded_at)-new Date(a.recorded_at)).map(e=>{
       const m=byId(state.matches,e.match_id),n=m?matchNames(m):{},club=byId(state.clubs,e.club_id)?.name||"—",p=byId(state.players,e.player_id)?.full_name||"",related=byId(state.players,e.related_player_id)?.full_name||"",clock=e.minute==null?"—":String(e.minute)+(e.added_minute?("+"+e.added_minute):"")+"'";
@@ -606,7 +606,9 @@ function showMaintenanceScreen() {
   }
   function newMatchEvent(){
     if(!eventCanRecord())throw new Error("Only match administrators and referees can record live events.");
-    const matchOpts=state.matches.map(m=>{const n=matchNames(m);return '<option value="'+esc(m.id)+'">'+esc((m.match_number?m.match_number+" · ":"")+n.home+" vs "+n.away)+'</option>';}).join("");
+    const eligibleMatches=isAdmin()?state.matches:state.matches.filter(m=>m.referee_user_id===state.user.id||state.match_officials.some(o=>o.match_id===m.id&&o.official_user_id===state.user.id&&["appointed","accepted"].includes(o.appointment_status)&&["referee","main_referee","match_referee"].includes(String(o.official_role||"").toLowerCase())));
+    if(!eligibleMatches.length)throw new Error("No referee-assigned fixtures are available to your account.");
+    const matchOpts=eligibleMatches.map(m=>{const n=matchNames(m);return '<option value="'+esc(m.id)+'">'+esc((m.match_number?m.match_number+" · ":"")+n.home+" vs "+n.away)+'</option>';}).join("");
     const clubs=state.clubs.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
     const players=state.players.map(p=>'<option value="'+esc(p.id)+'" data-club="'+esc(p.club_id)+'">'+esc(p.full_name)+(p.shirt_number?' · #'+p.shirt_number:"")+'</option>').join("");
     const types=Object.entries(eventLabels).map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("");
