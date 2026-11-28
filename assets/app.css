@@ -858,3 +858,41 @@ tbody tr:hover td{background:#f4faf6}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* v1.13.1 — visible motion and tactile interactions */
+@keyframes slfa-page-enter{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes slfa-card-enter{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes slfa-soft-glow{0%,100%{box-shadow:0 0 0 0 rgba(32,166,89,0)}50%{box-shadow:0 0 0 5px rgba(32,166,89,.09)}}
+@keyframes slfa-modal-enter{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.workspace{animation:slfa-page-enter .48s cubic-bezier(.2,.7,.2,1) both}
+.page-heading{animation:slfa-page-enter .42s .04s both}
+.dashboard-welcome,.admin-welcome{animation:slfa-page-enter .55s .08s both}
+.stats-grid>.stat-card{animation:slfa-card-enter .48s cubic-bezier(.2,.7,.2,1) both}
+.stats-grid>.stat-card:nth-child(2){animation-delay:.07s}
+.stats-grid>.stat-card:nth-child(3){animation-delay:.14s}
+.stats-grid>.stat-card:nth-child(4){animation-delay:.21s}
+.dashboard-grid>.panel,.dashboard-grid>.table-panel,.workspace>.panel,.workspace>.table-panel{animation:slfa-card-enter .5s .12s both}
+.quick-grid>.quick-card{animation:slfa-card-enter .42s both}
+.quick-grid>.quick-card:nth-child(2){animation-delay:.06s}
+.quick-grid>.quick-card:nth-child(3){animation-delay:.12s}
+.quick-grid>.quick-card:nth-child(4){animation-delay:.18s}
+.stat-card,.panel,.table-panel,.quick-card{transition:transform .24s cubic-bezier(.2,.7,.2,1),box-shadow .24s ease,border-color .24s ease}
+.stat-card:hover,.panel:hover,.table-panel:hover{transform:translateY(-3px);box-shadow:0 15px 34px rgba(11,48,66,.10);border-color:#b9d8c5}
+.quick-card:hover{transform:translateY(-4px) scale(1.012);box-shadow:0 14px 28px rgba(11,48,66,.12);border-color:#9ac9aa}
+.button{transition:transform .16s ease,box-shadow .2s ease,background-color .2s ease,filter .2s ease}
+.button:active,.quick-card:active{transform:translateY(1px) scale(.975);filter:brightness(.96)}
+.nav-link{transition:background .2s ease,color .2s ease,transform .2s ease}
+.nav-link:hover{transform:translateX(3px)}
+.nav-link.active{animation:slfa-soft-glow 2.8s ease-in-out infinite}
+.match-row{transition:background-color .2s ease,transform .2s ease}
+.match-row:hover{transform:translateX(3px)}
+.app-modal[open]{animation:slfa-modal-enter .24s cubic-bezier(.2,.7,.2,1) both}
+.app-modal::backdrop{animation:slfa-fade-in .2s ease both}
+@keyframes slfa-fade-in{from{opacity:0}to{opacity:1}}
+.field input:focus,.field select:focus,.field textarea:focus{transition:box-shadow .18s ease,border-color .18s ease;box-shadow:0 0 0 4px rgba(22,132,71,.12)}
+@media(hover:none){.stat-card:hover,.panel:hover,.table-panel:hover,.quick-card:hover{transform:none}.button:active,.quick-card:active{transform:scale(.98)}}
+@media(prefers-reduced-motion:reduce){
+ .workspace,.page-heading,.dashboard-welcome,.admin-welcome,.stats-grid>.stat-card,.dashboard-grid>.panel,.dashboard-grid>.table-panel,.workspace>.panel,.workspace>.table-panel,.quick-grid>.quick-card,.app-modal[open]{animation:none!important}
+ .nav-link.active{animation:none!important}
+}
