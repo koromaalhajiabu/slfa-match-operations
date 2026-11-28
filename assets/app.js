@@ -265,8 +265,8 @@ function showMaintenanceScreen() {
     const notifyStatus=storage?.ok===false?"degraded":h.notifications?.status||"unknown";
     const platformStatus=platform.data?.status||platform.status||"unknown";
     const githubStatus=githubRun?.status||github.status||"unknown";
-    const dbCheck={...database,status:database.data?.operating_state==="active"?"operational":database.data?.operating_state==="frozen"?"warning":database.status};
-    const storageCheck={status:storage?.ok===false?"degraded":storage?"operational":"unknown",latency_ms:h.notifications?.latency_ms};
+    const dbCheck={...database,status:database.data?(database.data.operating_state==="active"?"operational":"warning"):database.status};
+    const storageCheck={status:storage?.ok===false?"degraded":storage&&!storage.scan_complete?"warning":storage?"operational":"unknown",latency_ms:h.notifications?.latency_ms};
     const notifications=(notifyData.provider_status||state.provider_status||{});
     const failed=(notifyData.recent_errors||[]);
     const errorRows=failed.map(x=>'<tr><td>'+safeDate(x.occurred_at)+'</td><td class="td-strong">'+esc(x.source||"System")+'</td><td>'+esc(x.event||"Failure")+'</td><td>'+esc(x.description||"Recorded error")+'</td></tr>');
