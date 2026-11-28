@@ -40,3 +40,23 @@
 #page-content .quick-card:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:900px){.provider-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.provider-grid{grid-template-columns:1fr}.maintenance-card{padding:24px}}
+
+
+/* SLFA Matchday Command Centre */
+.command-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 16px;padding:15px 17px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.command-toolbar>div:first-child strong{display:block;font-size:13px;color:var(--ink)}
+.command-toolbar>div:first-child p{margin:5px 0 0;font-size:10px}
+.command-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:9px}
+.command-filters label{display:grid;gap:5px;font-size:9px;font-weight:800;color:#617188}
+.command-filters select{min-width:130px;max-width:220px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:11px}
+.command-panel{margin-top:14px}
+.command-subline{display:block;margin-top:4px;color:#758399;font-size:9px;font-weight:500}
+.command-state{display:inline-flex;align-items:center;padding:5px 8px;border-radius:999px;font-size:9px;font-weight:800;white-space:nowrap;background:#eef2f6;color:#526177}
+.command-state.ready{background:#e5f4ed;color:#176b4c}
+.command-state.attention,.command-state.overdue{background:#fff0eb;color:#a33d2e}
+.command-state.preparation,.command-state.follow_up{background:#fff5df;color:#8b5a12}
+.command-state.complete{background:#e8f0fa;color:#315d87}
+.command-number.danger{color:#a33d2e;font-weight:800}
+.command-footnote{margin:12px 2px 0;color:#728198;font-size:10px;line-height:1.55}
+@media(max-width:900px){.command-toolbar{align-items:stretch;flex-direction:column}.command-filters{align-items:stretch}.command-filters label{flex:1}.command-filters select{max-width:none;width:100%}}
+@media(max-width:520px){.command-filters{display:grid;grid-template-columns:1fr}.command-filters button{width:100%}}
