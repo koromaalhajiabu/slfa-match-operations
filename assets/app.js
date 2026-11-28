@@ -45,6 +45,19 @@
   const today = () => new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Africa/Freetown"}).format(new Date());
   const byId = (arr,id) => arr.find(x => x.id === id);
   const roleNamesFor = (value) => labels[value] || String(value || "—").replaceAll("_"," ");
+  function accreditationRoleForAppointment(role) {
+    if(role==="referee")return "referee";
+    if(role==="assistant_referee_1"||role==="assistant_referee_2")return "assistant_referee";
+    if(role==="fourth_official")return "fourth_official";
+    if(role==="match_commissioner")return "match_commissioner";
+    return null;
+  }
+  function validOfficialAccreditation(userId,appointmentRole,competitionId) {
+    const required=accreditationRoleForAppointment(appointmentRole);
+    if(!required)return true;
+    const todayIso=new Date().toISOString().slice(0,10);
+    return state.official_accreditations.some(a=>a.official_user_id===userId&&a.official_role===required&&a.status==="verified"&&a.expires_on>=todayIso&&(!a.competition_id||a.competition_id===competitionId));
+  }
   function toast(message, type="success") {
     const el = document.createElement("div"); el.className = "toast " + type; el.textContent = message; $("#toast-region").append(el);
     setTimeout(() => el.remove(), 4600);
@@ -555,8 +568,9 @@ function showMaintenanceScreen() {
   function renderMatches() {
     const rows=state.matches.map(m=>{
       const n=matchNames(m);
-      const officials=state.match_officials.filter(o=>o.match_id===m.id).map(o=>esc(o.full_name)+" · "+esc(roleNamesFor(o.official_role))).join("<br>")||"—";
-      return '<tr><td class="td-strong">'+esc(m.match_number||"—")+'</td><td>'+esc(n.competition)+'</td><td class="td-strong">'+esc(n.home)+' vs '+esc(n.away)+'</td><td>'+safeDate(m.kickoff_at)+'</td><td>'+statusPill(m.status)+'</td><td>'+(m.home_score??"—")+' : '+(m.away_score??"—")+'</td><td>'+officials+'</td></tr>';
+      const officials=state.match_officials.filter(o=>o.match_id===m.id).map(o=>{const required=accreditationRoleForAppointment(o.official_role);const ok=!required||validOfficialAccreditation(o.official_user_id,o.official_role,m.competition_id);return esc(o.full_name)+" · "+esc(roleNamesFor(o.official_role))+(required?' <small class="accreditation-inline '+(ok?'valid':'invalid')+'">'+(ok?'Accreditation valid':'Accreditation missing / expired')+'</small>':"");}).join("<br>")||"—";
+      const home=byId(state.clubs,m.home_club_id),away=byId(state.clubs,m.away_club_id);
+      return '<tr><td class="td-strong">'+esc(m.match_number||"—")+'</td><td>'+esc(n.competition)+'</td><td><div class="fixture-clubs">'+clubCrestMarkup(home,30)+'<strong>'+esc(n.home)+'</strong><span>vs</span>'+clubCrestMarkup(away,30)+'<strong>'+esc(n.away)+'</strong></div></td><td>'+safeDate(m.kickoff_at)+'</td><td>'+statusPill(m.status)+'</td><td>'+(m.home_score??"—")+' : '+(m.away_score??"—")+'</td><td>'+officials+'</td></tr>';
     });
     return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Match schedule</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+state.matches.length+' accessible matches</p></div></div>'+(isAdmin()?'<div class="table-actions"><button class="button light small" data-action="new-venue">＋ Venue</button><button class="button light small" data-action="new-appointment">＋ Appoint official</button><button class="button primary small" data-action="new-match">＋ Add match</button></div>':"")+'</div>'+table(["Match no.","Competition","Fixture","Kick-off","Status","Score","Appointed officials"],rows,"No match records are available to this account.")+'</section>';
   }
@@ -663,7 +677,7 @@ function showMaintenanceScreen() {
       if(sheet.status==="returned_for_correction"&&(canAdmin||sheet.submitted_by===state.user.id))actions.push('<button class="button light small" data-action="edit-returned-sheet" data-id="'+sheet.id+'">Correct / resubmit</button>');
       if(hasRole("super_admin")&&["approved","locked"].includes(sheet.status))actions.push('<button class="button light small" data-action="reopen-team-sheet" data-id="'+sheet.id+'">Reopen</button>');
       const evidence=state.report_attachments.filter(a=>a.match_id===sheet.match_id&&a.report_type==="team_sheet").length;
-      return '<tr><td class="td-strong">'+esc(names.home||"Fixture")+' vs '+esc(names.away||"")+'<small class="muted" style="display:block">'+esc(names.competition||"")+'</small></td><td>'+esc(club)+(late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(match?.kickoff_at)+'</td><td>'+statusPill(sheet.status)+'</td><td>'+safeDate(sheet.submitted_at||sheet.created_at)+'</td><td>'+refereeState+'<br>'+commState+'</td><td>'+(evidence?'<button class="button light small" data-action="view-evidence" data-match="'+sheet.match_id+'">Evidence ('+evidence+')</button>':"—")+'</td><td><div class="access-actions">'+(actions.join("")||"—")+'</div></td></tr>';
+      return '<tr><td class="td-strong">'+esc(names.home||"Fixture")+' vs '+esc(names.away||"")+'<small class="muted" style="display:block">'+esc(names.competition||"")+'</small></td><td><div class="club-cell">'+clubCrestMarkup(byId(state.clubs,sheet.club_id),28)+'<span>'+esc(club)+(late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(match?.kickoff_at)+'</td><td>'+statusPill(sheet.status)+'</td><td>'+safeDate(sheet.submitted_at||sheet.created_at)+'</td><td>'+refereeState+'<br>'+commState+'</td><td>'+(evidence?'<button class="button light small" data-action="view-evidence" data-match="'+sheet.match_id+'">Evidence ('+evidence+')</button>':"—")+'</td><td><div class="access-actions">'+(actions.join("")||"—")+'</div></td></tr>';
     });
     const canCreate=hasRole("club_manager")||canAdmin;
     const pending=state.team_sheets.filter(x=>["submitted","under_review"].includes(x.status)).length;
@@ -1472,6 +1486,8 @@ function showMaintenanceScreen() {
       toast("Venue registered.");
     } else if(form.id==="appointment-form") {
       const m=byId(state.matches,data.match_id);
+      const requiredRole=accreditationRoleForAppointment(data.official_role);
+      if(requiredRole&&!validOfficialAccreditation(data.official_user_id,data.official_role,m?.competition_id))throw new Error("This official cannot be appointed: no current SLFA-verified accreditation matching the selected role and competition was found. Ask the official to submit credentials and obtain administrator approval first.");
       const {error}=await db.from("match_officials").insert({match_id:data.match_id,official_user_id:data.official_user_id,full_name:data.full_name,official_role:data.official_role,appointment_status:"appointed"});if(error)throw error;
       if(data.official_role==="referee"||data.official_role==="match_commissioner") {
         const fieldName=data.official_role==="referee"?"referee_user_id":"commissioner_user_id";
