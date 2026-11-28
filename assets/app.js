@@ -1659,3 +1659,65 @@ function showMaintenanceScreen() {
   db.auth.getSession().then(({data,error})=>{if(error){showAuth(errorMessage(error));return;}boot(data.session);});
   db.auth.onAuthStateChange((_event,session)=>{if(!session){state.user=null;state.memberships=[];showAuth();}});
 })();
+/* PWA install, offline status and service-worker registration. */
+(() => {
+  let deferredInstallPrompt = null;
+  const installButtons = ["#pwa-install-auth","#pwa-install-top"]
+    .map(selector => document.querySelector(selector)).filter(Boolean);
+  const networkStatus = document.querySelector("#pwa-network-status");
+  function updateNetworkStatus() {
+    if (!networkStatus) return;
+    const online = navigator.onLine;
+    networkStatus.classList.toggle("is-offline", !online);
+    networkStatus.innerHTML = online ? "<i></i> Connected" : "<i></i> Offline";
+  }
+  function showInstallHelp() {
+    const dialog = document.querySelector("#app-modal");
+    const content = document.querySelector("#modal-content");
+    if (!dialog || !content) {
+      window.alert("To install: open your browser menu and choose Install app or Add to Home Screen.");
+      return;
+    }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const steps = ios
+      ? "<ol><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>.</li></ol>"
+      : "<ol><li>Open the browser menu (⋮).</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm the installation.</li></ol>";
+    content.innerHTML = '<div class="modal-head"><div><p class="eyebrow">PHONE INSTALLATION</p><h2>Install SLFA Match Operations</h2><p>Use the application from your phone home screen.</p></div><button class="modal-close" type="button" data-action="close-modal">×</button></div><div class="pwa-help">'+steps+'<p>Installation creates an app-style shortcut. A network connection is still required for sign-in, database updates and match submissions. Offline mode provides an information screen; it does not store or submit match records offline.</p></div>';
+    if (!dialog.open) dialog.showModal();
+  }
+  async function installApp() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installButtons.forEach(button => button.hidden = true);
+      return;
+    }
+    if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
+      if (window.showToast) window.showToast("SLFA Match Operations is already installed.");
+      else showInstallHelp();
+      return;
+    }
+    showInstallHelp();
+  }
+  installButtons.forEach(button => button.addEventListener("click", installApp));
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installButtons.forEach(button => button.hidden = false);
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    installButtons.forEach(button => button.hidden = true);
+  });
+  window.addEventListener("online", updateNetworkStatus);
+  window.addEventListener("offline", updateNetworkStatus);
+  updateNetworkStatus();
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js", { scope: "./" })
+        .then(registration => registration.update().catch(() => {}))
+        .catch(error => console.warn("PWA service worker registration failed:", error));
+    });
+  }
+})();
