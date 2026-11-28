@@ -677,7 +677,7 @@ function showMaintenanceScreen() {
       if(sheet.status==="returned_for_correction"&&(canAdmin||sheet.submitted_by===state.user.id))actions.push('<button class="button light small" data-action="edit-returned-sheet" data-id="'+sheet.id+'">Correct / resubmit</button>');
       if(hasRole("super_admin")&&["approved","locked"].includes(sheet.status))actions.push('<button class="button light small" data-action="reopen-team-sheet" data-id="'+sheet.id+'">Reopen</button>');
       const evidence=state.report_attachments.filter(a=>a.match_id===sheet.match_id&&a.report_type==="team_sheet").length;
-      return '<tr><td class="td-strong">'+esc(names.home||"Fixture")+' vs '+esc(names.away||"")+'<small class="muted" style="display:block">'+esc(names.competition||"")+'</small></td><td><div class="club-cell">'+clubCrestMarkup(byId(state.clubs,sheet.club_id),28)+'<span>'+esc(club)+(late?' <span class="compliance-late">Late</span>':"")+'</td><td>'+safeDate(match?.kickoff_at)+'</td><td>'+statusPill(sheet.status)+'</td><td>'+safeDate(sheet.submitted_at||sheet.created_at)+'</td><td>'+refereeState+'<br>'+commState+'</td><td>'+(evidence?'<button class="button light small" data-action="view-evidence" data-match="'+sheet.match_id+'">Evidence ('+evidence+')</button>':"—")+'</td><td><div class="access-actions">'+(actions.join("")||"—")+'</div></td></tr>';
+      return '<tr><td class="td-strong">'+esc(names.home||"Fixture")+' vs '+esc(names.away||"")+'<small class="muted" style="display:block">'+esc(names.competition||"")+'</small></td><td><div class="club-cell">'+clubCrestMarkup(byId(state.clubs,sheet.club_id),28)+'<span>'+esc(club)+(late?' <span class="compliance-late">Late</span>':"")+'</span></div></td><td>'+safeDate(match?.kickoff_at)+'</td><td>'+statusPill(sheet.status)+'</td><td>'+safeDate(sheet.submitted_at||sheet.created_at)+'</td><td>'+refereeState+'<br>'+commState+'</td><td>'+(evidence?'<button class="button light small" data-action="view-evidence" data-match="'+sheet.match_id+'">Evidence ('+evidence+')</button>':"—")+'</td><td><div class="access-actions">'+(actions.join("")||"—")+'</div></td></tr>';
     });
     const canCreate=hasRole("club_manager")||canAdmin;
     const pending=state.team_sheets.filter(x=>["submitted","under_review"].includes(x.status)).length;
@@ -1211,7 +1211,7 @@ function showMaintenanceScreen() {
   }
   function newAppointment() {
     if(!state.matches.length){toast("Create a match before appointing officials.","error");return;}
-    openModal("Appoint match official","Enter the official's Auth UID. Referee and commissioner assignments are linked to the match so their report access can be verified.",modalForm("appointment-form",
+    openModal("Appoint match official","Only officials with current SLFA-verified accreditation for the selected role and competition can be appointed. Enter the official's Auth UID.",modalForm("appointment-form",
       '<div class="form-grid"><div class="field full"><label>Match<select name="match_id" required><option value="">Select match</option>'+options(state.matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);})+'</select></label></div>'+
       field("Official full name","full_name","text",'required maxlength="150"')+
       field("Official Auth User UID","official_user_id","text",'required placeholder="UUID from Supabase Authentication"')+
