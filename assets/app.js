@@ -1088,7 +1088,18 @@ function showMaintenanceScreen() {
     const num = v => v===""||v==null?null:Number(v);
     const dt = v => v ? new Date(v).toISOString() : null;
     const file=fd.get("attachment");
-    if(form.id==="admin-invite-form") {
+    if(form.id==="invite-password-form") {
+      const password=String(data.password||"");
+      if(password.length<12)throw new Error("Use a password with at least 12 characters.");
+      if(password!==String(data.confirm_password||""))throw new Error("The password entries do not match.");
+      const metadata={...(state.user.user_metadata||{}),slfa_invitation_setup_required:false,slfa_invitation_setup_completed_at:new Date().toISOString()};
+      const {data:updated,error}=await db.auth.updateUser({password,data:metadata});
+      if(error)throw error;
+      if(updated?.user)state.user=updated.user;
+      closeModal();
+      toast("Password saved. Your SLFA administration workspace is ready.");
+      return;
+    } else if(form.id==="admin-invite-form") {
       if(!hasRole("developer")&&!hasRole("super_admin"))throw new Error("Only the system developer during first setup or an active Super Admin can invite SLFA users.");
       const role=data.role;
       const {data:result,error}=await db.functions.invoke("slfa-admin-provision",{body:{action:"invite",email:String(data.email||"").trim().toLowerCase(),display_name:String(data.display_name||"").trim(),role,competition_id:data.competition_id||null,club_id:data.club_id||null}});
@@ -1260,6 +1271,9 @@ function showMaintenanceScreen() {
     try {
       const permitted=await loadData();
       if(!permitted) return;
+      if(state.user.user_metadata?.slfa_invitation_setup_required===true && !state.user.user_metadata?.slfa_invitation_setup_completed_at) {
+        openInvitePasswordSetup();
+      }
     } catch(e) { console.error(e); toast("Could not load your account membership: "+errorMessage(e),"error"); showAuth("Your sign-in worked, but membership data could not be loaded."); }
   }
   $("#auth-switch").addEventListener("click",()=>{
