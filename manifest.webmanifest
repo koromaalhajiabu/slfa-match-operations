@@ -9,8 +9,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#101c2d",
-  "theme_color": "#101c2d",
+  "background_color": "#147a2b",
+  "theme_color": "#147a2b",
   "categories": ["business", "productivity", "sports"],
   "icons": [
     { "src": "icons/slfa-icon.svg", "sizes": "192x192 512x512", "type": "image/svg+xml", "purpose": "any maskable" }
