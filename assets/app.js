@@ -12,6 +12,7 @@
   const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
+    ["admin","⚙","SLFA Administration",["super_admin","slfa_admin"]],
     ["dashboard","▦","Overview",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["command","◈","Command Centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
     ["matches","⚽","Matches",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
@@ -130,7 +131,9 @@
       if(commandError)console.warn("Command Centre data",commandError.message);
       else state.command_matches=commandRows||[];
     }
-    showAppShell();renderNav();renderPage(state.page);
+    showAppShell();renderNav();
+    const landingPage=state.memberships.some(m=>["super_admin","slfa_admin"].includes(m.role))?"admin":state.page;
+    renderPage(landingPage);
     if(isGlobalAdmin())kickNotificationDispatcher();
     return true;
   }
@@ -177,6 +180,7 @@ function showMaintenanceScreen() {
     ).join("");
   }
   const pageMeta = {
+    admin:["SLFA ADMINISTRATION","Administration","Manage competitions, clubs, fixtures, officials, team sheets, reports and disciplinary workflows."],
     dashboard:["MATCH OPERATIONS","Overview","Operational status based on records visible to your assigned role."],
     command:["MATCHDAY OPERATIONS","Command Centre","Central readiness, reporting deadlines and escalation status across your permitted competitions."],
     matches:["FIXTURES & APPOINTMENTS","Matches","Official match schedule and appointed match officials."],
@@ -198,11 +202,12 @@ function showMaintenanceScreen() {
     if (hasRole("developer")) page="developer";
     else if (page === "developer") page="dashboard";
     if (!pageMeta[page]) page="dashboard";
-    if (page === "access" && !hasRole("super_admin")) page = "dashboard";
+    if (page === "access" && !hasRole("super_admin")) page = "admin";
+    if (page === "admin" && !state.memberships.some(m=>["super_admin","slfa_admin"].includes(m.role))) page = "dashboard";
     if (page === "command" && !state.memberships.some(m=>["super_admin","slfa_admin","competition_admin","read_only_auditor"].includes(m.role))) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
+    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
     applySystemMode();
@@ -335,6 +340,39 @@ function showMaintenanceScreen() {
     const csv=data.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
     const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");
     a.href=url;a.download="slfa-matchday-command-centre.csv";a.click();URL.revokeObjectURL(url);toast("Command Centre CSV exported.");
+  }
+
+
+  function renderSLFAAdministration() {
+    if(!state.memberships.some(m=>["super_admin","slfa_admin"].includes(m.role)))return empty("Restricted area","This workspace is reserved for SLFA administrators.");
+    const superAdmin=hasRole("super_admin");
+    const activeMatches=state.matches.filter(m=>!["cancelled","abandoned"].includes(m.status)).length;
+    const pendingAccess=state.access_requests.filter(r=>r.status==="pending").length;
+    const items=[
+      {icon:"◫",title:"Competitions & seasons",desc:"Create competitions and configure playing regulations.",page:"competitions"},
+      {icon:"♧",title:"Clubs & venues",desc:"Register clubs, grounds and competition locations.",page:"clubs"},
+      {icon:"⚽",title:"Fixtures & officials",desc:"Schedule matches and appoint referees and commissioners.",page:"matches"},
+      {icon:"♙",title:"Players & eligibility",desc:"Maintain player registers and disciplinary eligibility.",page:"players"},
+      {icon:"▤",title:"Electronic team sheets",desc:"Monitor club line-ups, submissions and corrections.",page:"teamSheets"},
+      {icon:"◉",title:"Referee reports",desc:"Monitor official match outcomes and report status.",page:"referee"},
+      {icon:"▣",title:"Commissioner reports",desc:"Monitor venue, safety and matchday operations reports.",page:"commissioner"},
+      {icon:"⚑",title:"Incidents & discipline",desc:"Track incidents and disciplinary follow-up.",page:"incidents"},
+      {icon:"✓",title:"Report review centre",desc:"Approve, return or refer official submissions.",page:"review"},
+      {icon:"◈",title:"Matchday command centre",desc:"See readiness, missing submissions and deadlines.",page:"command"}
+    ];
+    const cards=items.map(x=>'<button class="admin-module" data-page="'+x.page+'"><span class="admin-module-icon">'+x.icon+'</span><span class="admin-module-copy"><strong>'+esc(x.title)+'</strong><small>'+esc(x.desc)+'</small></span><span class="admin-module-arrow">→</span></button>').join("");
+    const setupNotice=state.competitions.length===0
+      ?'<div class="admin-setup-alert"><strong>Initial setup required</strong><p>No competition records exist yet. Start by registering the official SLFA competitions. Then add clubs, venues, fixtures and operational users.</p><button class="button primary small" data-action="new-competition">＋ Register first competition</button></div>'
+      :"";
+    const accessPanel=superAdmin
+      ?'<section class="panel"><div class="panel-head"><div><h3>User and role administration</h3><p>Invite SLFA administrators, competition administrators, club managers, referees and Match Commissioners.</p></div><button class="button primary small" data-page="access">Manage accounts →</button></div><p class="muted">Only the SLFA Super Admin can grant, change or disable operational roles. Koroma Leone Tech developer access remains separate.</p></section>'
+      :'<section class="panel"><div class="panel-head"><div><h3>Administrator permissions</h3><p>Your SLFA Administrator account can manage operational records across competitions. User-role administration is reserved for the SLFA Super Admin.</p></div></div><p class="muted">For new user accounts or role changes, contact the designated SLFA Super Admin.</p></section>';
+    return '<div class="admin-welcome"><div><p class="eyebrow">SIERRA LEONE FOOTBALL ASSOCIATION</p><h2>SLFA Administration Workspace</h2><p>Manage the football operations recorded in this system from one place.</p></div><span class="admin-role-badge">'+esc(roleNames().join(" · "))+'</span></div>'+
+      setupNotice+
+      '<div class="stats-grid">'+card("Competitions",state.competitions.length,"Registered competition records","◫")+card("Clubs",state.clubs.length,"Registered clubs","♧")+card("Fixtures",activeMatches,"Active match records","⚽")+card("Access requests",superAdmin?pendingAccess:"Managed by Super Admin",superAdmin?"Awaiting account review":"Role-controlled access","♙")+'</div>'+
+      '<section class="panel admin-modules-panel"><div class="panel-head"><div><h3>Competition and match administration</h3><p>Open a specific operational workspace.</p></div></div><div class="admin-module-grid">'+cards+'</div></section>'+
+      accessPanel+
+      '<div class="admin-secondary-links"><button class="button light small" data-page="compliance">Open compliance register</button><button class="button light small" data-page="audit">Open audit trail</button><button class="button light small" data-page="notifications">Notification centre</button><button class="button light small" data-action="admin-refresh">Refresh records</button></div>';
   }
 
   function renderDashboard() {
@@ -556,6 +594,28 @@ function showMaintenanceScreen() {
     toast("Retry completed for "+Number(data.reset||0)+" failed notification(s).");
     await loadData();renderPage("developer");
   }
+
+  function openSLFAInvitation() {
+    const developer=hasRole("developer"),superAdmin=hasRole("super_admin");
+    if(!developer&&!superAdmin){toast("Only the system developer can bootstrap the first Super Admin. After that, the Super Admin manages invitations.","error");return;}
+    const activeSuperAdmins=(state.all_memberships||[]).filter(m=>m.is_active&&m.role==="super_admin");
+    if(developer&&activeSuperAdmins.length){toast("The first SLFA Super Admin has already been provisioned. Further invitations belong to the SLFA Super Admin.","error");return;}
+    const roleOptions=developer
+      ?'<option value="super_admin" selected>SLFA Super Admin (first administrator)</option>'
+      :'<option value="slfa_admin">SLFA Administrator</option><option value="super_admin">SLFA Super Admin</option><option value="competition_admin">Competition Administrator</option><option value="club_manager">Club Manager</option><option value="referee">Referee</option><option value="match_commissioner">Match Commissioner</option><option value="read_only_auditor">Read-only Auditor</option>';
+    const body='<div class="form-grid">'+
+      field("Administrator / user full name","display_name","text",'required maxlength="150" placeholder="Full name"')+
+      field("Email address for invitation","email","email",'required maxlength="254" autocomplete="email" placeholder="Official email address"')+
+      '<div class="field full"><label>Access role<select name="role" required>'+roleOptions+'</select></label></div>'+
+      '<div class="field"><label>Competition scope (where applicable)<select name="competition_id"><option value="">Global / not applicable</option>'+options(state.competitions)+'</select></label></div>'+
+      '<div class="field"><label>Club scope (for Club Managers)<select name="club_id"><option value="">Not applicable</option>'+options(state.clubs)+'</select></label></div>'+
+      '<div class="field full"><p class="invite-security-note">The invitation is sent by Supabase Auth. The account receives its role through a protected server-side operation. No password is created or shown to the inviter. The recipient sets their own password through the invitation email.</p></div>'+
+      '</div>';
+    openModal(developer?"Provision the first SLFA Super Admin":"Invite SLFA user",
+      developer?"This one-time bootstrap creates the first Super Admin membership. Your Koroma Leone Tech developer identity remains separate.":"Invite an approved SLFA user and assign the correct operational role and scope.",
+      modalForm("admin-invite-form",body,developer?"Invite first Super Admin":"Send invitation"));
+  }
+
   function newNotificationPreferences() {
     const p=state.notification_preferences||{email_enabled:true,sms_enabled:false,push_enabled:false,phone_e164:""};
     openModal("Notification preferences","Email is enabled by default. SMS requires an international-format phone number. Browser push must be enabled separately on each device.",modalForm("notification-preferences-form",
@@ -683,7 +743,14 @@ function showMaintenanceScreen() {
     const releases=(state.system_releases||[]).map(r=>'<tr><td>'+esc(r.version)+'</td><td class="td-strong">'+esc(r.title)+'</td><td>'+statusPill(r.release_status)+(r.is_current?' <strong>Current</strong>':"")+'</td><td>'+safeDate(r.created_at)+'</td><td>'+(r.release_status!=="deployed"?'<button class="button light small" data-action="mark-release-deployed" data-id="'+r.id+'">Mark deployed</button>':"—")+'</td></tr>');
     const controlEvents=(state.system_control_events||[]).slice(0,20).map(x=>'<tr><td>'+safeDate(x.occurred_at)+'</td><td>'+statusPill(x.previous_state)+'</td><td>'+statusPill(x.new_state)+'</td><td>'+esc(x.reason||"—")+'</td><td>'+esc(developerActorName(x.changed_by))+'</td></tr>');
     const p=state.provider_status||{};
-    return '<div class="stats-grid">'+
+    const activeSuperAdmins=(state.all_memberships||[]).filter(m=>m.is_active&&m.role==="super_admin").length;
+    const adminAccounts=(state.all_memberships||[]).filter(m=>m.is_active&&["super_admin","slfa_admin","competition_admin"].includes(m.role)).length;
+    return '<section class="panel admin-bootstrap-panel"><div class="panel-head"><div><h3>SLFA administrator onboarding</h3><p>Set up the first SLFA Super Admin account. This is the first-login step for the Association.</p></div>'+statusPill(activeSuperAdmins?"admin provisioned":"setup required")+'</div>'+
+      '<div class="admin-bootstrap-grid"><div><strong>'+activeSuperAdmins+'</strong><span>Active Super Admin account(s)</span></div><div><strong>'+adminAccounts+'</strong><span>Active administration account(s)</span></div><div><strong>'+(state.access_requests||[]).length+'</strong><span>Registered access requests</span></div></div>'+
+      (activeSuperAdmins?'<p class="invite-security-note">The first Super Admin already exists. The SLFA Super Admin now controls SLFA user invitations, role assignment and access revocation from Access Management.</p>':'<p class="invite-security-note">There is currently no SLFA Super Admin. Invite the designated Association administrator here. The invitee accepts the secure email invitation, sets a password and enters the SLFA Administration Workspace. Your developer account remains separate.</p>')+
+      '<div class="table-actions">'+(activeSuperAdmins?'':'<button class="button primary" data-action="provision-slfa-admin">Invite first SLFA Super Admin</button>')+
+      '<button class="button light small" data-page="admin">Preview SLFA administration layout</button></div></section>'+
+      '<div class="stats-grid">'+
       card("System state",esc(mode.toUpperCase()),esc(control.maintenance_message||"Global operational access state"),mode==="active"?"●":"!")+
       card("Current release",esc(control.current_version||"1.0.0"),"Version recorded in system controls","↻")+
       card("Database operations",state.audit_logs.length,"Audit records currently loaded","⌁")+
@@ -736,7 +803,7 @@ function showMaintenanceScreen() {
         (r.status==="pending"&&!active.length?'<button class="button danger small" data-action="reject-access" data-user="'+esc(r.user_id)+'">Reject request</button>':"");
       return '<tr><td class="td-strong">'+esc(r.display_name||r.email)+'</td><td>'+esc(r.email)+'</td><td><code class="account-id">'+esc(r.user_id)+'</code></td><td>'+statusPill(r.status)+'</td><td>'+roleText+'</td><td><div class="access-actions">'+actions+'</div></td></tr>';
     });
-    return '<section class="section-stack"><div class="panel"><div class="panel-head"><div><h3>Operational access control</h3><p>Approve registered accounts, assign competition-scoped or club-scoped roles, and disable access when duties end.</p></div></div><p class="muted">Only existing registered users appear below. The developer role is intentionally not available here. Technical ownership is maintained through repository and Supabase project permissions.</p></div><section class="table-panel"><div class="table-head"><div><h3>Registered accounts</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+state.access_requests.length+' account requests</p></div></div>'+table(["Name","Email","Account UID","Request","Active role(s)","Actions"],rows,"No registered user accounts are awaiting or have received access.")+'</section><section class="panel"><div class="panel-head"><div><h3>Role boundaries</h3><p>Grant the least privilege required for each person’s work.</p></div></div><div class="role-guide"><p><strong>SLFA Administrator:</strong> broader operational administration; cannot manage membership roles or developer ownership.</p><p><strong>Competition Administrator:</strong> scoped to assigned competition records and reports.</p><p><strong>Club Manager:</strong> scoped to their registered club, players and electronic team sheets.</p><p><strong>Referee / Match Commissioner:</strong> only assigned match reporting workflows.</p><p><strong>Read-only Auditor:</strong> inspection access, without operational write permissions.</p></div></section></section>';
+    return '<section class="section-stack"><div class="panel"><div class="panel-head"><div><h3>Operational access control</h3><p>Invite staff, approve registered accounts, assign competition or club scopes, and disable access when duties end.</p></div><button class="button primary small" data-action="provision-slfa-admin">＋ Invite SLFA user</button></div><p class="muted">The developer role is never assigned through this workspace. Invited users receive an email link and set their own password. User-role changes are audited.</p></div><section class="table-panel"><div class="table-head"><div><h3>Registered accounts</h3><p class="muted" style="font-size:10px;margin:4px 0 0">'+state.access_requests.length+' account requests</p></div></div>'+table(["Name","Email","Account UID","Request","Active role(s)","Actions"],rows,"No registered user accounts are awaiting or have received access.")+'</section><section class="panel"><div class="panel-head"><div><h3>Role boundaries</h3><p>Grant the least privilege required for each person’s work.</p></div></div><div class="role-guide"><p><strong>SLFA Administrator:</strong> broader operational administration; cannot manage membership roles or developer ownership.</p><p><strong>Competition Administrator:</strong> scoped to assigned competition records and reports.</p><p><strong>Club Manager:</strong> scoped to their registered club, players and electronic team sheets.</p><p><strong>Referee / Match Commissioner:</strong> only assigned match reporting workflows.</p><p><strong>Read-only Auditor:</strong> inspection access, without operational write permissions.</p></div></section></section>';
   }
   function newMembership(userId) {
     if (!hasRole("super_admin")) { toast("Only the Super Admin can assign roles.","error"); return; }
@@ -1001,7 +1068,18 @@ function showMaintenanceScreen() {
     const num = v => v===""||v==null?null:Number(v);
     const dt = v => v ? new Date(v).toISOString() : null;
     const file=fd.get("attachment");
-    if(form.id==="system-control-form") {
+    if(form.id==="admin-invite-form") {
+      if(!hasRole("developer")&&!hasRole("super_admin"))throw new Error("Only the system developer during first setup or an active Super Admin can invite SLFA users.");
+      const role=data.role;
+      const {data:result,error}=await db.functions.invoke("slfa-admin-provision",{body:{action:"invite",email:String(data.email||"").trim().toLowerCase(),display_name:String(data.display_name||"").trim(),role,competition_id:data.competition_id||null,club_id:data.club_id||null}});
+      if(error)throw error;
+      if(!result?.ok)throw new Error(result?.error||"The SLFA invitation could not be created.");
+      recordActivity("slfa_user_invited","access",{email:String(data.email).trim().toLowerCase(),role,invitation_sent:!!result.invitation_sent});
+      closeModal();
+      await loadData();
+      if(hasRole("developer"))renderPage("developer");else renderPage("access");
+      toast(result.invitation_sent?"Invitation sent to "+result.email+". The recipient must accept it and set a password.":"Role provisioned for existing account "+result.email+". The user can sign in with existing credentials.");
+    } else if(form.id==="system-control-form") {
       if(!hasRole("developer"))throw new Error("Developer access required.");
       const next=data.operating_state;
       if(!["active","frozen","suspended"].includes(next))throw new Error("Select a valid system state.");
@@ -1206,6 +1284,8 @@ function showMaintenanceScreen() {
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
     if(state.user?.id)recordActivity("ui_action",state.page,{action:a,page_target:b.dataset.page||null,record_id:b.dataset.id||null,match_id:b.dataset.match||null});
+    if(a==="admin-refresh"){loadData().then(()=>renderPage("admin")).catch(err=>toast(errorMessage(err),"error"));}
+    if(a==="provision-slfa-admin")openSLFAInvitation();
     if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="export-command-centre")exportCommandCentreCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
   });
   $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
