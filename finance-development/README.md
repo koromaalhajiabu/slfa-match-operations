@@ -2,23 +2,25 @@
 
 Independent frontend and Supabase project for SLFA finance controls and development-project tracking.
 
-- Public app path: https://koromaalhajiabu.github.io/slfa-match-operations/finance-development/
+- Public app: https://koromaalhajiabu.github.io/slfa-match-operations/finance-development/
 - Supabase project: https://supabase.com/dashboard/project/wjgbifrzbepoylsesovg
 - Database: `wjgbifrzbepoylsesovg`, independent of National Teams and the League App.
-- The browser uses only the Supabase publishable key.
+- Browser uses only the Supabase publishable key.
 - RLS and database workflow policies enforce access and approval boundaries.
 
-## First Super Admin setup
+## Koroma Leone Tech Platform Owner
 
-1. Register the intended administrator from the app.
-2. Verify the email if required by Supabase Auth.
-3. Run `bootstrap-admin.sql` in the SQL Editor for this Finance project, replacing the placeholder email with the exact registered email.
-4. Sign out and back in. The account should receive `SUPER_ADMIN` system role and `FINANCE_ADMIN` module access.
+The protected developer identity is `koromaalhajiabu0@gmail.com`. It receives the `DEVELOPER` system role, full module access and access to all profiles, invitations, module permissions and audit records. This role is separate from SLFA's operational `FINANCE_ADMIN` role.
 
-The SQL script is idempotent. Run it only for the intended administrator's verified Auth account.
+1. Register in this app using `koromaalhajiabu0@gmail.com`.
+2. Verify the email if Supabase Auth requires it.
+3. In this project's Supabase SQL Editor, run the contents of `bootstrap-admin.sql`.
+4. Sign out and sign back in. The account should have full Platform Owner access.
+
+The bootstrap script only promotes the exact developer email and is safe to re-run. Do not share passwords or API secrets in chat. Ordinary Finance administrators cannot change the developer's system role through the application.
 
 ## Current scope
 
-Chart of accounts, budgets, suppliers, procurement requests, approval history, development projects, milestones, journal entries, staff invitations and audit history. Budget/procurement/journal workflow transitions are protected by database policies. Journal line entry and balanced posting workflow should be validated with SLFA finance users before financial go-live.
+Chart of accounts, budgets, budget lines, suppliers, procurement requests and items, approval history, development projects, milestones, journal entries and lines, staff invitations and audit history. The Platform Owner can access all modules. Financial maker-checker controls remain in place for ordinary approval workflows; the Platform Owner role does not silently bypass the audit trail.
 
 This is an initial connected operational frontend. Complete role-based UAT, attachment/evidence storage tests, invitation email delivery tests, backup/restore drills and independent security review before live financial operations.
