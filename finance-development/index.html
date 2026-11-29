@@ -36,10 +36,24 @@ input,select,textarea{width:100%;padding:12px 13px;border:1px solid #d5e0d9;bord
 .authbox h1{margin-top:23px}
 @media(max-width:600px){.auth{padding:18px 14px}.auth:before{background-size:min(92vw,440px) auto;background-position:center 44%;opacity:.105}.authbox{padding:25px 21px;width:min(460px,100%)}}
 @media(prefers-reduced-motion:reduce){.authbox{backdrop-filter:none;-webkit-backdrop-filter:none}}
-/* SLFA pitch overlay for panels and dashboard cards */
-.panel,.card,.dialog{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20420%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%231b5fa7%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20opacity%3D%220.15%22%3E%3Crect%20x%3D%2216%22%20y%3D%2216%22%20width%3D%22608%22%20height%3D%22388%22%20rx%3D%224%22%2F%3E%3Cpath%20d%3D%22M320%2016v388%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22210%22%20r%3D%2268%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22210%22%20r%3D%223%22%20fill%3D%22%231b5fa7%22%20stroke%3D%22none%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%22112%22%20width%3D%2288%22%20height%3D%22196%22%2F%3E%3Crect%20x%3D%22536%22%20y%3D%22112%22%20width%3D%2288%22%20height%3D%22196%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%22162%22%20width%3D%2236%22%20height%3D%2296%22%2F%3E%3Crect%20x%3D%22588%22%20y%3D%22162%22%20width%3D%2236%22%20height%3D%2296%22%2F%3E%3Cpath%20d%3D%22M104%20156a55%2055%200%200%201%200%20108M536%20156a55%2055%200%200%200%200%20108%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:auto min(82%,240px)}
-@media(max-width:600px){.panel,.card,.dialog{background-position:right 8px center;background-size:auto min(68%,180px)}}
-
+/* Finance signature detail: discreet ascending analytics bars and a data glow */
+.panel,.card,.dialog{
+  background-image:
+    linear-gradient(to top,rgba(27,95,167,.075) 0 34%,transparent 34.5%),
+    linear-gradient(to top,rgba(27,95,167,.06) 0 58%,transparent 58.5%),
+    linear-gradient(to top,rgba(27,95,167,.048) 0 78%,transparent 78.5%),
+    radial-gradient(ellipse at 100% 0%,rgba(27,95,167,.07),transparent 46%),
+    linear-gradient(135deg,transparent 0 83%,rgba(27,95,167,.025) 83.2% 83.6%,transparent 83.8%);
+  background-repeat:no-repeat;
+  background-size:12px 64px,12px 86px,12px 108px,100% 100%,100% 100%;
+  background-position:88% calc(100% - 13px),92% calc(100% - 13px),96% calc(100% - 13px),center,center;
+}
+@media(max-width:600px){
+  .panel,.card,.dialog{
+    background-size:9px 48px,9px 64px,9px 78px,100% 100%,100% 100%;
+    background-position:86% calc(100% - 10px),91% calc(100% - 10px),96% calc(100% - 10px),center,center;
+  }
+}
 </style><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="./icons/slfa-192.png"><link rel="apple-touch-icon" href="./icons/slfa-192.png"><meta name="theme-color" content="#102b4e"></head><body>
 <section id="auth" class="auth"><div class="authbox"><div class="brand"><span class="mark"><img src="./icons/slfa-192.png" alt="SLFA official crest"></span><span>Finance & Development<br><small class="muted">Koroma Leone Tech</small></span></div><h1 id="authTitle">Secure sign in</h1><p class="muted">Financial controls, budgeting, procurement, project delivery and auditable records.</p><form id="authForm"><label>Email address</label><input id="email" type="email" required autocomplete="email"><label>Password</label><input id="password" type="password" required minlength="8" autocomplete="current-password"><label id="nameLabel" class="hidden">Full name</label><input id="fullName" class="hidden" autocomplete="name"><button class="btn primary full" id="authSubmit">Sign in</button></form><button id="toggleAuth" class="btn secondary full">Create account</button><p id="authMessage" class="muted"></p><p class="muted" style="font-size:12px">New accounts remain pending until Finance administration assigns an approved role. Never share your password.</p></div></section>
 <section id="app" class="app hidden"><aside class="side"><div class="brand"><span class="mark"><img src="./icons/slfa-192.png" alt="SLFA official crest"></span><span>Finance & Development<br><small>MANAGEMENT</small></span></div><nav class="nav" id="nav"></nav><div class="sidefoot">Financial control workspace<br>Powered by Koroma Leone Tech</div></aside><main class="main"><header class="top"><strong id="pageTitle">Overview</strong><span><span id="userName"></span> · <button class="btn secondary" id="signOut">Sign out</button></span></header><div class="content"><div id="notice"></div><div id="view"></div></div></main></section><div id="modal" class="modal hidden"><div class="dialog"><div class="panelhead"><h2 id="modalTitle">Record</h2><button class="btn secondary" id="closeModal">Close</button></div><form id="recordForm"><div id="fields" class="formgrid"></div><div class="actionsrow"><button type="button" class="btn secondary" id="cancelModal">Cancel</button><button class="btn primary">Save record</button></div></form></div></div>
