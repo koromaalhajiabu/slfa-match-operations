@@ -9,6 +9,10 @@ for (const app of apps) {
   const configPath = path.join(app.dir, 'config.js');
   const html = fs.readFileSync(htmlPath, 'utf8');
   const config = fs.readFileSync(configPath, 'utf8');
+  const assurancePath = path.join('assurance-center.js');
+  const assurance = fs.readFileSync(assurancePath, 'utf8');
+  if (!html.includes('../assurance-center.js')) throw new Error('Assurance Centre script not linked in ' + htmlPath);
+  if (!assurance.includes('Security, Access & Recovery Assurance')) throw new Error('Assurance Centre content missing');
   if (!html.includes('<title>' + app.title + '</title>')) throw new Error('Wrong title in ' + htmlPath);
   if (!config.includes(app.ref) || !config.includes('sb_publishable_')) throw new Error('Missing project URL or publishable key in ' + configPath);
   if (/service_role|sb_secret_/i.test(config)) throw new Error('A privileged key was found in ' + configPath);
