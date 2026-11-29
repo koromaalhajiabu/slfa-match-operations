@@ -143,9 +143,9 @@
   async function loadNT() {
     await Promise.all([
       load("nt_teams","id,team_name,team_category"),
-      load("nt_events","id,event_title,team_id,start_date,status"),
+      load("nt_events","id,event_title,team_id,start_date,country,status"),
       load("nt_players","id,player_name,position,player_status"),
-      load("nt_squads","id,name,team_id,competition,season,status,created_by,approved_by,approved_at,workflow_note","created_at"),
+      load("nt_squads","id,name,team_id,event_id,competition,season,status,created_by,approved_by,approved_at,workflow_note","created_at"),
       load("nt_squad_members","id,squad_id,player_id,selection_status,availability"),
       load("nt_callups","id,event_id,player_id,selection_status,created_at","created_at")
     ]);
@@ -162,7 +162,7 @@
   function squad(id) { var x=(data.nt_squads||[]).find(function(r){return r.id===id;});return x?x.name:short(id); }
   async function renderNT(tab) {
     tab = tab || "overview";
-    shell("National Teams readiness workflow","Prepare squads, issue call-ups, record player responses and track approval decisions. Medical and safeguarding content remains limited to its designated roles.",tab,[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"],["alerts","Alerts"]]);
+    var ntTabs=[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"],["alerts","Alerts"]]; if(role==="NT_SYSTEM_ADMIN") ntTabs.splice(3,0,["eligibility","Eligibility"]); shell("National Teams readiness workflow","Prepare event-specific squads, verify player eligibility, record call-up responses and track independent approvals. Medical and safeguarding content remains limited to its designated roles.",tab,ntTabs);
     body('<div class="sw-empty">Loading national-team records…</div>');
     await loadNT();
     var squads=data.nt_squads||[], members=data.nt_squad_members||[], calls=data.nt_callups||[];
@@ -177,11 +177,50 @@
         '</div>');
       return;
     }
+    if (tab === "eligibility" && role === "NT_SYSTEM_ADMIN") {
+      var elig=data.nt_player_eligibility||[];
+      var ehtml='<div class="sw-panel"><h2>Register player eligibility review</h2><p class="sw-sub">Use official documentary evidence. Approval records that identity and date of birth were checked and stores an evidence reference.</p>'+
+        form("swNewEligibility",[
+          field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
+          field("nationality","Nationality","text"),
+          field("eligibility_basis","Eligibility basis / rule","text")
+        ],"Create eligibility review")+'</div>'+
+        '<div class="sw-panel"><h2>Eligibility cases</h2>'+table(["Player","Nationality","Basis","Identity","DOB","Expiry","Status","Action"],elig.map(function(x){
+          var expired=x.expiry_date&&new Date(x.expiry_date)<new Date(new Date().toDateString());
+          var a='<button class="sw-btn" data-sw="review-eligibility" data-id="'+x.id+'">Record review</button>';
+          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(x.nationality||"—")+'</td><td>'+esc(x.eligibility_basis||"—")+'</td><td>'+pill(x.identity_verified?"verified":"pending")+'</td><td>'+pill(x.dob_verified?"verified":"pending")+'</td><td>'+esc(date(x.expiry_date))+(expired?' · EXPIRED':'')+'</td><td>'+pill(expired?"expired":x.review_status)+'</td><td>'+a+'</td></tr>';
+        }))+'</div>';
+      body(ehtml);
+      bindForm("swNewEligibility",async function(d){
+        d.review_status="pending";d.identity_verified=false;d.dob_verified=false;
+        var r=await client.from("nt_player_eligibility").insert(d);if(r.error)throw r.error;
+        await renderNT("eligibility");setNote("Eligibility review case created.");
+      });
+      clickActions(async function(action,id){
+        if(action!=="review-eligibility")return;
+        var x=elig.find(function(y){return y.id===id;});if(!x)throw new Error("Eligibility case not found.");
+        var approve=window.confirm("Have you checked official identity and date-of-birth documents, and confirmed the player's eligibility basis? Select OK to approve or Cancel to reject.");
+        if(approve){
+          var evidence=window.prompt("Enter the private evidence reference/path used for verification.");
+          if(!evidence)throw new Error("A supporting evidence reference is required.");
+          var up=await client.from("nt_player_eligibility").update({identity_verified:true,dob_verified:true,evidence_path:evidence,review_status:"approved"}).eq("id",id);
+          if(up.error)throw up.error;
+        }else{
+          var reason=window.prompt("Enter the reason for rejecting / returning this eligibility case.");
+          if(!reason)throw new Error("A decision reason is required.");
+          var up2=await client.from("nt_player_eligibility").update({review_status:"rejected",notes:reason}).eq("id",id);
+          if(up2.error)throw up2.error;
+        }
+        await renderNT("eligibility");setNote("Eligibility decision recorded.");
+      });
+      return;
+    }
     if (tab === "squads") {
       var canEdit=roles(["NT_SYSTEM_ADMIN","NT_TEAM_MANAGER","NT_COACH"]);
       var html='<div class="sw-panel"><h2>Create draft squad</h2><p class="sw-sub">Add a roster before submitting the squad for independent approval.</p>';
       if(canEdit) html+=form("swNewSquad",[
         field("team_id","National team","select",options(data.nt_teams||[],"team_name","id")),
+        field("event_id","National-team event","select",options(data.nt_events||[],"event_title","id")),
         field("name","Squad name","text"),
         field("competition","Competition / assignment","text"),
         field("season","Season","text")
