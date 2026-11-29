@@ -13,6 +13,16 @@ This GitHub Pages deployment also serves two independent application frontends, 
 
 Their databases are separate from this Match Operations database and from each other. Each application has its own publishable key, role model, RLS policies, invitation records and audit log. Initial administrator bootstrap instructions are in each application's directory.
 
+## Developer Control Centre
+
+Sign in to either SLFA application with the protected Koroma Leone Tech developer account. The **Developer Control Centre** appears near the top of the application's navigation and is available only to the `DEVELOPER` identity.
+
+The control centre lists registered profiles and the role assigned in that application. For a registered SLFA user, choose **Assign role** or **Manage access**, select the least-privileged role required, and set access to `ACTIVE`. Use `SUSPENDED` for a temporary hold or `REVOKED` to remove application access. Protected developer and top-level system identities cannot be altered from this screen.
+
+For a new staff member, open **Access Management → Invite staff**, enter their email, name and role, then ask them to create an account using that same email address. On registration, the database invitation trigger matches the email and provisions the invited application role. Never ask staff to share passwords.
+
+Because the two applications use separate Supabase databases, access must be managed separately in each application's Developer Control Centre.
+
 ## Ownership and authority
 
 The system deliberately separates technical ownership from SLFA operations.
