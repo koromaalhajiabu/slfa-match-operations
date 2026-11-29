@@ -30,7 +30,7 @@ input,select,textarea{width:100%;padding:12px 13px;border:1px solid #d5e0d9;bord
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script><script src="./config.js"></script><script>
 (function(){
 'use strict';
-var cfg=window.SLFA_CONFIG||{},client=window.supabase.createClient(cfg.url,cfg.key),user=null,profile=null,role=null,rows=[],current='overview',editing=null,accessTargetUserId=null,managedProfiles=[];
+var cfg=window.SLFA_CONFIG||{},client=window.supabase.createClient(cfg.url,cfg.key),user=null,profile=null,role=null,rows=[],current='overview',editing=null,accessTargetUserId=null,managedProfiles=[];window.__SLFA_ASSURANCE_CLIENT__=client;
 var $=function(id){return document.getElementById(id)},esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var defs={nt_player_eligibility:{label:'Player Eligibility',fields:[['player_id','Player ID','text'],['nationality','Nationality','text'],['eligibility_basis','Eligibility basis','text'],['identity_verified','Identity verified','checkbox'],['dob_verified','Date of birth verified','checkbox'],['evidence_path','Evidence path','text'],['review_status','Review status','select','pending|under_review|approved|rejected'],['expiry_date','Expiry date','date'],['notes','Notes','textarea']]},
 nt_squads:{label:'Squads',fields:[['team_id','Team ID','text'],['name','Squad name','text'],['competition','Competition','text'],['age_group','Age group','text'],['gender','Gender','text'],['season','Season','text'],['status','Status','select','draft|submitted|approved|final']]},
@@ -112,4 +112,4 @@ client.auth.onAuthStateChange(function(event){if(event==='SIGNED_IN')boot()});au
 })();
 </script><button type="button" data-pwa-install hidden style="position:fixed;right:16px;bottom:16px;z-index:20;border:0;border-radius:999px;padding:13px 18px;background:#0b3d2e;color:white;font-weight:800;box-shadow:0 5px 22px #0003">＋ Install SLFA Teams</button><script>
 (()=>{let deferred=null;const buttons=[...document.querySelectorAll('[data-pwa-install]')];function show(){buttons.forEach(b=>b.hidden=!deferred)}window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;show()});buttons.forEach(b=>b.addEventListener('click',async()=>{if(!deferred){alert('To install, open Chrome menu ⋮ and choose Install app or Add to Home screen.');return}deferred.prompt();await deferred.userChoice;deferred=null;show()}));window.addEventListener('appinstalled',()=>{deferred=null;show()});if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(e=>console.error('PWA service worker:',e)))} })();
-</script></body></html>
+</script><script src="../assurance-center.js"></script></body></html>
