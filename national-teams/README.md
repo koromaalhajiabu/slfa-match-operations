@@ -24,3 +24,7 @@ The bootstrap script only promotes the exact developer email and is safe to re-r
 Teams, player records, staff, camps/events, player call-ups, travel, medical clearance, restricted clinical notes, equipment inventory, staff invitations and audit history. The Platform Owner has access to all modules. Medical records remain protected by database policies for ordinary operational users.
 
 This is an initial connected operational frontend. Complete role-by-role UAT, file upload/storage tests, invitation email delivery tests, backup/restore drills and independent security review before live SLFA deployment.
+
+
+## SLFA administration handover
+See the repository-level [SLFA Administration Handover Framework](../SLFA-ADMINISTRATION-HANDOVER.md) for the governance model, administrator responsibilities, access appointment procedure, separation of duties, and acceptance checklist. SLFA administrator accounts must only be assigned to formally authorized nominees.
