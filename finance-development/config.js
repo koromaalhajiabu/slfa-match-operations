@@ -1,0 +1,2 @@
+// Browser-safe publishable key only. Never add service-role or secret keys here.
+window.SLFA_FINANCE_CONFIG = Object.freeze({url:"https://wjgbifrzbepoylsesovg.supabase.co",key:"sb_publishable_45vsBN6aCZ93OZsRdzl3lw_PNdyTF2i"});
