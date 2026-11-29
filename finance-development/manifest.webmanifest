@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "SLFA Finance & Development",
+  "short_name": "SLFA Finance",
+  "description": "SLFA Finance & Development — official SLFA workspace.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#071629",
+  "theme_color": "#102b4e",
+  "icons": [
+    {
+      "src": "./icons/slfa-crest.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
