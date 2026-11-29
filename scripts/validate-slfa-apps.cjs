@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const apps = [
   { dir: 'national-teams', title: 'SLFA National Teams Operations', ref: 'bixmywzrxunoaukavndh' },
-  { dir: 'finance-development', title: 'SLFA Finance & Development', ref: 'wjgbifrzbepoylsesovg' }
+  { dir: 'finance-development', title: 'SLFA Finance & Development Management', ref: 'wjgbifrzbepoylsesovg' }
 ];
 for (const app of apps) {
   const htmlPath = path.join(app.dir, 'index.html');
