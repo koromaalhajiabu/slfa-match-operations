@@ -275,6 +275,9 @@
       load("finance_budgets","id,fiscal_year,department,currency,total_amount,budget_status"),
       load("finance_budget_revisions","id,budget_id,revision_no,reason,previous_amount,revised_amount,status,requested_by,approved_by,approved_at")
     ]);
+    if (roles(["FINANCE_ADMIN","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"])) {
+      await load("finance_workflow_audit","id,entity_type,entity_id,event_key,previous_status,new_status,actor_id,occurred_at","occurred_at");
+    }
   }
   function supplier(id){var x=(data.finance_suppliers||[]).find(function(y){return y.id===id;});return x?x.supplier_name:short(id);}
   function requestRef(id){var x=(data.finance_procurement_requests||[]).find(function(y){return y.id===id;});return x?x.request_reference:short(id);}
@@ -464,7 +467,8 @@
     var req=data.finance_procurement_requests||[],revs=data.finance_budget_revisions||[];
     body('<div class="sw-panel"><h2>Procurement decisions</h2>'+table(["Reference","Status","Requester","Approver","Date"],req.map(function(r){return '<tr><td>'+esc(r.request_reference)+'</td><td>'+pill(r.request_status)+'</td><td>'+esc(short(r.requested_by))+'</td><td>'+esc(short(r.approved_by))+'</td><td>'+esc(dt(r.approved_at))+'</td></tr>';}))+'</div>'+
       '<div class="sw-panel"><h2>Budget revision decisions</h2>'+table(["Budget","Revision","Status","Requester","Approver","Date"],revs.map(function(r){return '<tr><td>'+esc(short(r.budget_id))+'</td><td>'+esc(r.revision_no)+'</td><td>'+pill(r.status)+'</td><td>'+esc(short(r.requested_by))+'</td><td>'+esc(short(r.approved_by))+'</td><td>'+esc(dt(r.approved_at))+'</td></tr>';}))+'</div>'+
-      '<div class="sw-panel"><h2>Payment and reconciliation history</h2>'+table(["Payment purpose","Status","Requested by","Approved by","Paid by","Paid at"],(data.finance_payment_requests||[]).map(function(p){return '<tr><td>'+esc(p.purpose)+'</td><td>'+pill(p.status)+'</td><td>'+esc(short(p.requested_by))+'</td><td>'+esc(short(p.approved_by))+'</td><td>'+esc(short(p.paid_by))+'</td><td>'+esc(dt(p.paid_at))+'</td></tr>';}))+'</div>');
+      '<div class="sw-panel"><h2>Payment and reconciliation history</h2>'+table(["Payment purpose","Status","Requested by","Approved by","Paid by","Paid at"],(data.finance_payment_requests||[]).map(function(p){return '<tr><td>'+esc(p.purpose)+'</td><td>'+pill(p.status)+'</td><td>'+esc(short(p.requested_by))+'</td><td>'+esc(short(p.approved_by))+'</td><td>'+esc(short(p.paid_by))+'</td><td>'+esc(dt(p.paid_at))+'</td></tr>';}))+'</div>'+
+      (roles(["FINANCE_ADMIN","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"]) ? '<div class="sw-panel"><h2>Financial workflow audit register</h2><p class="sw-sub">Metadata-only, database-generated record of status changes and receipts. Evidence documents and free-text justifications are not copied here.</p>'+table(["Entity","Record","Event","From","To","Actor","Time"],(data.finance_workflow_audit||[]).map(function(x){return '<tr><td>'+esc(x.entity_type)+'</td><td>'+esc(short(x.entity_id))+'</td><td>'+esc(x.event_key)+'</td><td>'+pill(x.previous_status||"—")+'</td><td>'+pill(x.new_status||"—")+'</td><td>'+esc(short(x.actor_id))+'</td><td>'+esc(dt(x.occurred_at))+'</td></tr>';}))+'</div>' : ''));
   }
   async function renderAlerts() {
     css();
