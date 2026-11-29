@@ -28,3 +28,7 @@ This is an initial connected operational frontend. Complete role-based UAT, atta
 
 ## SLFA administration handover
 See the repository-level [SLFA Administration Handover Framework](../SLFA-ADMINISTRATION-HANDOVER.md) for the governance model, administrator responsibilities, access appointment procedure, separation of duties, and acceptance checklist. SLFA administrator accounts must only be assigned to formally authorized nominees.
+
+## Security, Access and Recovery Assurance
+
+The navigation includes a restricted **Security & Recovery Assurance** centre for active `DEVELOPER` and `SUPER_ADMIN` system identities. It provides quarterly role recertification snapshots, a database-generated access/security event queue, and a two-person recovery-evidence submission/verification workflow. It does not automatically inspect or restore Supabase backups, detect all failed sign-ins, or certify security compliance. Refer to the repository-level [SLFA European Assurance Baseline](../SLFA-EUROPEAN-ASSURANCE-BASELINE.md) for the exact scope and remaining acceptance requirements.
