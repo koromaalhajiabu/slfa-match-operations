@@ -24,3 +24,7 @@ The bootstrap script only promotes the exact developer email and is safe to re-r
 Chart of accounts, budgets, budget lines, suppliers, procurement requests and items, approval history, development projects, milestones, journal entries and lines, staff invitations and audit history. The Platform Owner can access all modules. Financial maker-checker controls remain in place for ordinary approval workflows; the Platform Owner role does not silently bypass the audit trail.
 
 This is an initial connected operational frontend. Complete role-based UAT, attachment/evidence storage tests, invitation email delivery tests, backup/restore drills and independent security review before live financial operations.
+
+
+## SLFA administration handover
+See the repository-level [SLFA Administration Handover Framework](../SLFA-ADMINISTRATION-HANDOVER.md) for the governance model, administrator responsibilities, access appointment procedure, separation of duties, and acceptance checklist. SLFA administrator accounts must only be assigned to formally authorized nominees.
