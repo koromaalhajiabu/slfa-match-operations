@@ -25,9 +25,9 @@ jobs:
         with:
           node-version: 22
       - name: Validate browser JavaScript
-        run: node --check assets/app.js
+        run: node --check assets/app.js && node --check assurance-center.js
       - name: Validate required static files
-        run: test -s index.html && test -s config.js && test -s assets/app.css && test -s national-teams/index.html && test -s national-teams/config.js && test -s finance-development/index.html && test -s finance-development/config.js
+        run: test -s index.html && test -s config.js && test -s assets/app.css && test -s national-teams/index.html && test -s national-teams/config.js && test -s finance-development/index.html && test -s finance-development/config.js && test -s assurance-center.js
       - name: Validate the two independent SLFA applications
         run: node scripts/validate-slfa-apps.cjs
 
