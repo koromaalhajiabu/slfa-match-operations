@@ -11,6 +11,10 @@ This GitHub Pages deployment also serves two independent application frontends, 
 - [SLFA National Teams Operations Management](https://koromaalhajiabu.github.io/slfa-match-operations/national-teams/)
 - [SLFA Finance & Development Project Management](https://koromaalhajiabu.github.io/slfa-match-operations/finance-development/)
 
+## European assurance baseline
+
+A scope-limited engineering and governance baseline, current gaps, and production acceptance evidence are documented in [SLFA European Assurance Baseline](SLFA-EUROPEAN-ASSURANCE-BASELINE.md). This is not a declaration of legal compliance or certification. The current security work restricts medical, safeguarding, travel-document and independent audit records by role; remaining legal, security, recovery, accessibility and operational acceptance tasks are listed in the baseline.
+
 Their databases are separate from this Match Operations database and from each other. Each application has its own publishable key, role model, RLS policies, invitation records and audit log. Initial administrator bootstrap instructions are in each application's directory.
 
 ## Developer Control Centre
