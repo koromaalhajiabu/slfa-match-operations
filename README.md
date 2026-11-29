@@ -11,6 +11,8 @@ This GitHub Pages deployment also serves two independent application frontends, 
 - [SLFA National Teams Operations Management](https://koromaalhajiabu.github.io/slfa-match-operations/national-teams/)
 - [SLFA Finance & Development Project Management](https://koromaalhajiabu.github.io/slfa-match-operations/finance-development/)
 
+Both applications now include a role-restricted **Security, Access & Recovery Assurance Centre** for quarterly access reviews, database-generated security events, and independently verified recovery-exercise evidence. Open the application and use **Security & Recovery Assurance** in the navigation when signed in as the protected developer or an active SLFA Super Admin. See the [European Assurance Baseline](SLFA-EUROPEAN-ASSURANCE-BASELINE.md) for its scope and limitations.
+
 ## European assurance baseline
 
 A scope-limited engineering and governance baseline, current gaps, and production acceptance evidence are documented in [SLFA European Assurance Baseline](SLFA-EUROPEAN-ASSURANCE-BASELINE.md). This is not a declaration of legal compliance or certification. The current security work restricts medical, safeguarding, travel-document and independent audit records by role; remaining legal, security, recovery, accessibility and operational acceptance tasks are listed in the baseline.
