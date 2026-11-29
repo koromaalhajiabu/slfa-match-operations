@@ -516,9 +516,15 @@
       }
       return '<tr><td>'+esc(r.request_reference)+'</td><td>'+esc(r.request_title)+'</td><td>'+esc(r.department)+'</td><td>'+esc(money(r.estimated_amount,r.currency))+'</td><td>'+pill(r.request_status)+'</td><td><div class="sw-actions">'+actions.join("")+'</div></td></tr>';
     }))+'</div>';
+    html+='<div class="sw-panel"><h2>Supplier quotation register</h2>'+table(["Request","Supplier","Quote reference","Amount","Currency","Conflict","Evidence"],(data.finance_procurement_quotes||[]).map(function(q){
+      return '<tr><td>'+esc(requestRef(q.procurement_request_id))+'</td><td>'+esc(supplier(q.supplier_id))+'</td><td>'+esc(q.quote_reference||"—")+'</td><td>'+esc(money(q.amount,q.currency))+'</td><td>'+esc(q.currency)+'</td><td>'+pill(q.conflict_declared?"declared":"none")+'</td><td>'+(q.evidence_path?'<button class="sw-btn alt" data-sw="view-quote-evidence" data-id="'+q.id+'">View evidence</button>':"Missing")+'</td></tr>';
+    }))+'</div>';
     html+='<div class="sw-panel"><h2>Purchase orders</h2>'+table(["PO","Request","Supplier","Amount","Status","Action"],orders.map(function(p){
       var a=canProc&&p.status==="draft"?'<button class="sw-btn" data-sw="issue-po" data-id="'+p.id+'">Issue PO</button>':"";
       return '<tr><td>'+esc(p.po_number)+'</td><td>'+esc(requestRef(p.procurement_request_id))+'</td><td>'+esc(supplier(p.supplier_id))+'</td><td>'+esc(money(p.amount,p.currency))+'</td><td>'+pill(p.status)+'</td><td>'+a+'</td></tr>';
+    }))+'</div>';
+    html+='<div class="sw-panel"><h2>Goods receipt register</h2>'+table(["PO","Date received","Quantity","Condition","Received by","Evidence"],(data.finance_goods_receipts||[]).map(function(g){
+      return '<tr><td>'+esc((orders.find(function(p){return p.id===g.purchase_order_id;})||{}).po_number||short(g.purchase_order_id))+'</td><td>'+esc(dt(g.received_at))+'</td><td>'+esc(g.quantity_received)+'</td><td>'+pill(g.condition||"unknown")+'</td><td>'+esc(short(g.received_by))+'</td><td>'+(g.evidence_path?'<button class="sw-btn alt" data-sw="view-receipt-evidence" data-id="'+g.id+'">View evidence</button>':"Missing")+'</td></tr>';
     }))+'</div>';
     if(canProc){
       html+='<div class="sw-panel"><h2>Create purchase order</h2>'+form("swNewPO",[
@@ -555,6 +561,13 @@
         if(status0==="APPROVED"){if(!s||!s.value)throw new Error("Choose a quoted supplier.");update.supplier_id=s.value;}
         r=await client.from("finance_procurement_requests").update(update).eq("id",id);
       } else if(a==="issue-po")r=await client.from("finance_purchase_orders").update({status:"issued"}).eq("id",id);
+      else if(a==="view-quote-evidence"){
+        var qv=(data.finance_procurement_quotes||[]).find(function(x){return x.id===id;});
+        return openEvidence("finance-private-documents",qv&&qv.evidence_path);
+      } else if(a==="view-receipt-evidence"){
+        var gv=(data.finance_goods_receipts||[]).find(function(x){return x.id===id;});
+        return openEvidence("finance-private-documents",gv&&gv.evidence_path);
+      }
       if(r&&r.error)throw r.error;
       await renderFinance("procurement");setNote("Procurement workflow updated.");
     });
@@ -565,6 +578,7 @@
       var a=[];
       if(roles(["FINANCE_ADMIN","ACCOUNTANT","PROCUREMENT_OFFICER"])&&i.invoice_status==="DRAFT"&&i.created_by===user.id)a.push('<button class="sw-btn" data-sw="submit-invoice" data-id="'+i.id+'">Submit</button>');
       if(roles(["FINANCE_ADMIN","ACCOUNTANT"])&&i.invoice_status==="SUBMITTED"&&i.created_by!==user.id)a.push('<button class="sw-btn" data-sw="verify-invoice" data-id="'+i.id+'">Verify</button><button class="sw-btn warn" data-sw="reject-invoice" data-id="'+i.id+'">Reject</button>');
+      if(i.supporting_document)a.push('<button class="sw-btn alt" data-sw="view-invoice-evidence" data-id="'+i.id+'">View invoice</button>');
       return '<tr><td>'+esc(i.invoice_number)+'</td><td>'+esc(supplier(i.supplier_id))+'</td><td>'+esc(poRef(i.purchase_order_id))+'</td><td>'+esc(money(i.amount,i.currency))+'</td><td>'+pill(i.invoice_status)+'</td><td>'+a.join(" ")+'</td></tr>';
     }))+'</div>';
     if(roles(["FINANCE_ADMIN","ACCOUNTANT","PROCUREMENT_OFFICER"]))html+='<div class="sw-panel"><h2>Register supplier invoice</h2>'+form("swInvoice",[
@@ -598,6 +612,10 @@
     bindForm("swPayment",async function(d){var i=invoices.find(function(x){return x.id===d.invoice_id;});if(!i)throw new Error("Verified invoice not found.");var r=await client.from("finance_payment_requests").insert({invoice_id:i.id,supplier_id:i.supplier_id,amount:i.amount,currency:i.currency,purpose:d.purpose,requested_by:user.id,status:"draft",supporting_document:i.supporting_document});if(r.error)throw r.error;await renderFinance("payments");setNote("Payment draft created.");});
     clickActions(async function(a,id){
       var r;
+      if(a==="view-invoice-evidence"){
+        var iv=invoices.find(function(x){return x.id===id;});
+        return openEvidence("finance-private-documents",iv&&iv.supporting_document);
+      }
       if(a==="submit-invoice"||a==="verify-invoice"||a==="reject-invoice"){
         var st=a==="submit-invoice"?"SUBMITTED":a==="verify-invoice"?"VERIFIED":"REJECTED";
         r=await client.from("finance_supplier_invoices").update({invoice_status:st}).eq("id",id);
