@@ -27,7 +27,7 @@ begin
 
   insert into public.slfa_module_access(user_id,application_key,role_key,access_status,assigned_by)
   values(target_user,'FINANCE','FINANCE_ADMIN','ACTIVE',target_user)
-  on conflict (user_id,application_key) do update
+  on conflict (user_id) do update
     set role_key='FINANCE_ADMIN', access_status='ACTIVE', assigned_by=target_user, updated_at=now();
 end $$;
 
