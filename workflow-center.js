@@ -121,7 +121,7 @@
     document.getElementById("pageTitle").textContent = "Operations Workflow";
     root.innerHTML = '<div id="slfaWorkflow"><div class="sw-hero"><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div><div id="swNote"></div><div class="sw-tabs">'+tabs.map(function(t){return '<button type="button" data-swtab="'+t[0]+'" class="'+(tab===t[0]?"active":"")+'">'+esc(t[1])+'</button>';}).join("")+'</div><div id="swBody"></div></div>';
     Array.prototype.forEach.call(root.querySelectorAll("[data-swtab]"),function(b){
-      b.addEventListener("click",function(){ run(function(){ if(nt) renderNT(b.dataset.swtab); else renderFinance(b.dataset.swtab); }); });
+      b.addEventListener("click",function(){ run(function(){ if(b.dataset.swtab==="alerts") renderAlerts(); else if(nt) renderNT(b.dataset.swtab); else renderFinance(b.dataset.swtab); }); });
     });
   }
   function body(html) { var b = document.getElementById("swBody"); if (b) b.innerHTML = html; }
@@ -162,7 +162,7 @@
   function squad(id) { var x=(data.nt_squads||[]).find(function(r){return r.id===id;});return x?x.name:short(id); }
   async function renderNT(tab) {
     tab = tab || "overview";
-    shell("National Teams readiness workflow","Prepare squads, issue call-ups, record player responses and track approval decisions. Medical and safeguarding content remains limited to its designated roles.",tab,[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"]]);
+    shell("National Teams readiness workflow","Prepare squads, issue call-ups, record player responses and track approval decisions. Medical and safeguarding content remains limited to its designated roles.",tab,[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"],["alerts","Alerts"]]);
     body('<div class="sw-empty">Loading national-team records…</div>');
     await loadNT();
     var squads=data.nt_squads||[], members=data.nt_squad_members||[], calls=data.nt_callups||[];
@@ -282,7 +282,7 @@
   function paymentPurpose(id){var x=(data.finance_payment_requests||[]).find(function(y){return y.id===id;});return x?x.purpose:short(id);}
   async function renderFinance(tab) {
     tab=tab||"overview";
-    shell("Finance and development control workflow","Follow procurement requests, quotations, purchase orders, delivery receipts, invoice verification, payment execution and independent reconciliation.",tab,[["overview","Overview"],["procurement","Procurement"],["payments","Invoices & Payments"],["budgets","Budgets"],["history","Workflow history"]]);
+    shell("Finance and development control workflow","Follow procurement requests, quotations, purchase orders, delivery receipts, invoice verification, payment execution and independent reconciliation.",tab,[["overview","Overview"],["procurement","Procurement"],["payments","Invoices & Payments"],["budgets","Budgets"],["history","Workflow history"],["alerts","Alerts"]]);
     body('<div class="sw-empty">Loading finance records…</div>');
     await loadFinance();
     var req=data.finance_procurement_requests||[],orders=data.finance_purchase_orders||[],invoices=data.finance_supplier_invoices||[],payments=data.finance_payment_requests||[],recons=data.finance_payment_reconciliations||[];
@@ -466,6 +466,27 @@
       '<div class="sw-panel"><h2>Budget revision decisions</h2>'+table(["Budget","Revision","Status","Requester","Approver","Date"],revs.map(function(r){return '<tr><td>'+esc(short(r.budget_id))+'</td><td>'+esc(r.revision_no)+'</td><td>'+pill(r.status)+'</td><td>'+esc(short(r.requested_by))+'</td><td>'+esc(short(r.approved_by))+'</td><td>'+esc(dt(r.approved_at))+'</td></tr>';}))+'</div>'+
       '<div class="sw-panel"><h2>Payment and reconciliation history</h2>'+table(["Payment purpose","Status","Requested by","Approved by","Paid by","Paid at"],(data.finance_payment_requests||[]).map(function(p){return '<tr><td>'+esc(p.purpose)+'</td><td>'+pill(p.status)+'</td><td>'+esc(short(p.requested_by))+'</td><td>'+esc(short(p.approved_by))+'</td><td>'+esc(short(p.paid_by))+'</td><td>'+esc(dt(p.paid_at))+'</td></tr>';}))+'</div>');
   }
+  async function renderAlerts() {
+    css();
+    shell("Notifications and action reminders","View workflow decisions and reminders addressed to your signed-in account. Access is filtered to your own notification records.", "alerts", [["alerts","Alerts"]]);
+    body('<div class="sw-empty">Loading notifications…</div>');
+    var r = await client.from("slfa_notifications")
+      .select("id,title,body,category,read_at,created_at")
+      .eq("recipient_id",user.id)
+      .order("created_at",{ascending:false})
+      .limit(40);
+    if (r.error) {
+      body('<div class="sw-panel"><h2>Notifications unavailable</h2><p>'+esc(r.error.message)+'</p></div>');
+      return;
+    }
+    var rows = r.data || [];
+    body('<div class="sw-panel"><h2>Recent notifications</h2><p class="sw-sub">Only notifications addressed to this signed-in user are displayed. Delivery by email or SMS is not implied.</p>'+
+      (rows.length ? rows.map(function(x) {
+        return '<div class="sw-record"><div><strong>'+esc(x.title)+'</strong><small>'+esc(x.body)+'</small><small>'+esc(x.category||"system")+' · '+esc(dt(x.created_at))+'</small></div>'+pill(x.read_at?"read":"unread")+'</div>';
+      }).join("") : '<div class="sw-empty">There are no notifications for this account yet.</div>')+
+      '</div>');
+  }
+
   async function openCentre() {
     try {
       await identify();
