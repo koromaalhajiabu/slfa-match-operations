@@ -113,6 +113,23 @@
     if (type === "textarea") return '<label>'+esc(label)+'<textarea name="'+name+'" '+(extra||"")+' required></textarea></label>';
     return '<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" '+(extra||"")+' required></label>';
   }
+  function fileInput(name,label,accept,required) {
+    return '<label>'+esc(label)+'<input name="'+esc(name)+'" type="file" accept="'+esc(accept)+'" '+(required?'required':'')+'></label>';
+  }
+  async function uploadEvidence(bucket,folder,file) {
+    if(!file || !file.size) throw new Error("Choose a supporting document file.");
+    var max=bucket==="nt-confidential-documents"?10*1024*1024:15*1024*1024;
+    if(file.size>max) throw new Error("The selected file exceeds the storage limit.");
+    var allowed=bucket==="nt-confidential-documents"
+      ? ["application/pdf","image/jpeg","image/png"]
+      : ["application/pdf","image/jpeg","image/png","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+    if(allowed.indexOf(file.type)<0) throw new Error("Use an allowed PDF, JPEG, PNG, Word or Excel document type.");
+    var safeName=String(file.name||"evidence").replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-90);
+    var objectPath=folder+"/"+user.id+"/"+Date.now()+"_"+safeName;
+    var result=await client.storage.from(bucket).upload(objectPath,file,{cacheControl:"3600",upsert:false,contentType:file.type});
+    if(result.error) throw result.error;
+    return result.data.path;
+  }
   function form(id,fields,submit) {
     return '<form class="sw-form" id="'+id+'">'+fields.join("")+'<div><button type="submit" class="sw-btn">'+esc(submit)+'</button></div></form>';
   }
@@ -153,7 +170,7 @@
       await Promise.all([load("nt_callup_responses","id,callup_id,player_id,response,response_at,reason","created_at"),load("nt_squad_workflow_decisions","id,squad_id,previous_status,new_status,decision_note,actor_id,occurred_at","occurred_at")]);
     }
     if (role === "NT_SYSTEM_ADMIN") await load("nt_player_eligibility","id,player_id,review_status,identity_verified,dob_verified,expiry_date");
-    if (role === "NT_MEDICAL_OFFICER") await load("nt_medical_clearances","id,event_id,player_id,clearance_status,assessment_date,reviewed_at");
+    if (role === "NT_MEDICAL_OFFICER") await load("nt_medical_clearances","id,event_id,player_id,clearance_status,assessment_date,reviewed_at,evidence_path");
     if (roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) {
       await Promise.all([
         load("nt_travel_documents","id,player_id,staff_id,document_type,expiry_date,verified,evidence_path"),
@@ -188,7 +205,8 @@
         form("swNewEligibility",[
           field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
           field("nationality","Nationality","text"),
-          field("eligibility_basis","Eligibility basis / rule","text")
+          field("eligibility_basis","Eligibility basis / rule","text"),
+          fileInput("evidence_file","Official eligibility evidence (PDF/JPG/PNG)","application/pdf,image/jpeg,image/png",true)
         ],"Create eligibility review")+'</div>'+
         '<div class="sw-panel"><h2>Eligibility cases</h2>'+table(["Player","Nationality","Basis","Identity","DOB","Expiry","Status","Action"],elig.map(function(x){
           var expired=x.expiry_date&&new Date(x.expiry_date)<new Date(new Date().toDateString());
@@ -197,7 +215,8 @@
         }))+'</div>';
       body(ehtml);
       bindForm("swNewEligibility",async function(d){
-        d.review_status="pending";d.identity_verified=false;d.dob_verified=false;
+        var evidencePath=await uploadEvidence("nt-confidential-documents","identity",d.evidence_file);delete d.evidence_file;
+        d.evidence_path=evidencePath;d.review_status="pending";d.identity_verified=false;d.dob_verified=false;
         var r=await client.from("nt_player_eligibility").insert(d);if(r.error)throw r.error;
         await renderNT("eligibility");setNote("Eligibility review case created.");
       });
@@ -226,15 +245,18 @@
         form("swNewMedical",[
           field("event_id","National-team event","select",options(data.nt_events||[],"event_title","id")),
           field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
-          field("assessment_date","Assessment date","date")
+          field("assessment_date","Assessment date","date"),
+          fileInput("evidence_file","Supporting medical evidence (optional at pending stage)","application/pdf,image/jpeg,image/png",false)
         ],"Create pending assessment")+'</div>'+
         '<div class="sw-panel"><h2>Medical clearance register</h2>'+table(["Player","Event","Assessment date","Clearance status","Update"],medical.map(function(x){
-          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(event(x.event_id))+'</td><td>'+esc(date(x.assessment_date))+'</td><td>'+pill(x.clearance_status)+'</td><td><select data-clearance="'+x.id+'"><option value="">Choose status</option><option value="CLEARED">Cleared</option><option value="CONDITIONALLY_CLEARED">Conditionally cleared</option><option value="NOT_CLEARED">Not cleared</option><option value="PENDING">Pending</option></select><button class="sw-btn" data-sw="update-medical" data-id="'+x.id+'">Save</button></td></tr>';
+          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(event(x.event_id))+'</td><td>'+esc(date(x.assessment_date))+'</td><td>'+pill(x.clearance_status)+'</td><td><select data-clearance="'+x.id+'"><option value="">Choose status</option><option value="CLEARED">Cleared</option><option value="CONDITIONALLY_CLEARED">Conditionally cleared</option><option value="NOT_CLEARED">Not cleared</option><option value="PENDING">Pending</option></select><label class="sw-muted">Attach evidence for clearance<input type="file" data-med-file="'+x.id+'" accept="application/pdf,image/jpeg,image/png"></label><button class="sw-btn" data-sw="update-medical" data-id="'+x.id+'">Save</button></td></tr>';
         }))+'</div>';
       body(mhtml);
       bindForm("swNewMedical",async function(d){
         if(medical.some(function(x){return x.event_id===d.event_id&&x.player_id===d.player_id;}))throw new Error("A clearance record already exists for this player and event.");
         d.clearance_status="PENDING";d.reviewed_by=user.id;
+        if(d.evidence_file&&d.evidence_file.size)d.evidence_path=await uploadEvidence("nt-confidential-documents","medical",d.evidence_file);
+        delete d.evidence_file;
         var r=await client.from("nt_medical_clearances").insert(d);if(r.error)throw r.error;
         await renderNT("medical");setNote("Medical assessment record created.");
       });
@@ -242,7 +264,13 @@
         if(action!=="update-medical")return;
         var select=root.querySelector('[data-clearance="'+id+'"]');
         if(!select||!select.value)throw new Error("Choose a clearance status.");
-        var r=await client.from("nt_medical_clearances").update({clearance_status:select.value,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",id);
+        var evidenceFile=root.querySelector('[data-med-file="'+id+'"]');
+        var existing=medical.find(function(x){return x.id===id;});
+        var evidencePath=existing&&existing.evidence_path||null;
+        if(evidenceFile&&evidenceFile.files&&evidenceFile.files[0])evidencePath=await uploadEvidence("nt-confidential-documents","medical",evidenceFile.files[0]);
+        var update={clearance_status:select.value,reviewed_by:user.id,reviewed_at:new Date().toISOString()};
+        if(evidencePath)update.evidence_path=evidencePath;
+        var r=await client.from("nt_medical_clearances").update(update).eq("id",id);
         if(r.error)throw r.error;
         await renderNT("medical");setNote("Medical clearance status updated.");
       });
@@ -255,7 +283,7 @@
           field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
           field("document_type","Document type","select",'<option value="PASSPORT">Passport</option><option value="VISA">Visa</option><option value="OTHER">Other travel document</option>'),
           field("expiry_date","Expiry date","date"),
-          field("evidence_path","Private evidence reference","text")
+          fileInput("evidence_file","Private travel document scan","application/pdf,image/jpeg,image/png",true)
         ],"Save unverified document")+'</div>'+
         '<div class="sw-panel"><h2>Travel document verification</h2>'+table(["Player","Document type","Expiry","Verification","Action"],docs.map(function(x){
           var action=!x.verified?'<button class="sw-btn" data-sw="verify-travel-doc" data-id="'+x.id+'">Verify document</button>':"Verified";
@@ -273,7 +301,8 @@
         }))+'</div>';
       body(thtml);
       bindForm("swNewTravelDoc",async function(d){
-        var r=await client.from("nt_travel_documents").insert({player_id:d.player_id,document_type:d.document_type,expiry_date:d.expiry_date,evidence_path:d.evidence_path,verified:false});
+        var evidencePath=await uploadEvidence("nt-confidential-documents","travel",d.evidence_file);
+        var r=await client.from("nt_travel_documents").insert({player_id:d.player_id,document_type:d.document_type,expiry_date:d.expiry_date,evidence_path:evidencePath,verified:false});
         if(r.error)throw r.error;
         await renderNT("travel");setNote("Travel document saved as unverified.");
       });
@@ -459,7 +488,8 @@
         field("quote_reference","Quotation reference","text"),
         field("amount","Quoted amount","number",'min="0.01" step="0.01"'),
         field("currency","Currency","select",'<option>SLE</option><option>USD</option><option>EUR</option><option>GBP</option>'),
-        field("conflict_declared","Conflict of interest","select",'<option value="false">No conflict declared</option><option value="true">Conflict declared</option>')
+        field("conflict_declared","Conflict of interest","select",'<option value="false">No conflict declared</option><option value="true">Conflict declared</option>'),
+        fileInput("evidence_file","Supplier quotation document (PDF/JPG/PNG)","application/pdf,image/jpeg,image/png",true)
       ],"Save quotation")+'</div>';
     }
     html+='<div class="sw-panel"><h2>Procurement request approvals</h2>'+table(["Reference","Request","Department","Estimate","Status","Action"],req.map(function(r){
@@ -487,15 +517,16 @@
         field("purchase_order_id","Issued purchase order","select",options(orders.filter(function(p){return p.status==="issued";}),"po_number","id")),
         field("quantity_received","Quantity received","number",'min="0.01" step="0.01"'),
         field("condition","Condition","select",'<option>GOOD</option><option>PARTIAL</option><option>DAMAGED</option>'),
-        field("notes","Receipt note","text")
+        field("notes","Receipt note","text"),
+        fileInput("evidence_file","Delivery / goods receipt evidence","application/pdf,image/jpeg,image/png",true)
       ],"Record goods receipt")+'</div>';
     }
     body(html);
     bindForm("swNewRequest",async function(d){d.estimated_amount=Number(d.estimated_amount);d.requested_by=user.id;d.request_status="DRAFT";var r=await client.from("finance_procurement_requests").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Draft procurement request saved.");});
     bindForm("swNewItem",async function(d){d.quantity=Number(d.quantity);d.estimated_unit_cost=Number(d.estimated_unit_cost);var r=await client.from("finance_procurement_items").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Line item added.");});
-    bindForm("swNewQuote",async function(d){d.amount=Number(d.amount);d.conflict_declared=d.conflict_declared==="true";var r=await client.from("finance_procurement_quotes").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Supplier quotation saved.");});
+    bindForm("swNewQuote",async function(d){d.evidence_path=await uploadEvidence("finance-private-documents","procurement",d.evidence_file);delete d.evidence_file;d.amount=Number(d.amount);d.conflict_declared=d.conflict_declared==="true";var r=await client.from("finance_procurement_quotes").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Supplier quotation saved.");});
     bindForm("swNewPO",async function(d){d.amount=Number(d.amount);var q=(data.finance_procurement_quotes||[]).find(function(x){return x.procurement_request_id===d.procurement_request_id&&x.supplier_id===d.supplier_id&&Number(x.amount)===d.amount&&x.currency===d.currency&&!x.conflict_declared;});if(!q)throw new Error("PO must match the approved supplier quotation.");d.po_number="PO-"+Date.now();d.status="draft";var r=await client.from("finance_purchase_orders").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Draft purchase order created.");});
-    bindForm("swReceipt",async function(d){d.quantity_received=Number(d.quantity_received);d.received_by=user.id;var r=await client.from("finance_goods_receipts").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Goods receipt recorded.");});
+    bindForm("swReceipt",async function(d){d.evidence_path=await uploadEvidence("finance-private-documents","procurement",d.evidence_file);delete d.evidence_file;d.quantity_received=Number(d.quantity_received);d.received_by=user.id;var r=await client.from("finance_goods_receipts").insert(d);if(r.error)throw r.error;await renderFinance("procurement");setNote("Goods receipt recorded.");});
     clickActions(async function(a,id,b){
       var r;
       if(a==="submit-request")r=await client.from("finance_procurement_requests").update({request_status:"SUBMITTED"}).eq("id",id);
@@ -529,7 +560,8 @@
       field("invoice_date","Invoice date","date"),
       field("due_date","Due date","date"),
       field("amount","Invoice amount","number",'min="0.01" step="0.01"'),
-      field("currency","Currency","select",'<option>SLE</option><option>USD</option><option>EUR</option><option>GBP</option>')
+      field("currency","Currency","select",'<option>SLE</option><option>USD</option><option>EUR</option><option>GBP</option>'),
+      fileInput("supporting_file","Supplier invoice document","application/pdf,image/jpeg,image/png",true)
     ],"Save invoice draft")+'</div>';
     html+='<div class="sw-panel"><h2>Payment requests</h2>'+table(["Purpose","Supplier","Amount","Status","Action"],payments.map(function(p){
       var a=[];
@@ -548,8 +580,8 @@
       return '<tr><td>'+esc(paymentPurpose(x.payment_request_id))+'</td><td>'+esc(x.statement_reference)+'</td><td>'+esc(date(x.statement_date))+'</td><td>'+esc(money(x.statement_amount,x.currency))+'</td><td>'+pill(x.reconciliation_status)+'</td><td>'+a+'</td></tr>';
     }))+'</div>';
     body(html);
-    bindForm("swInvoice",async function(d){d.amount=Number(d.amount);d.created_by=user.id;d.invoice_status="DRAFT";var r=await client.from("finance_supplier_invoices").insert(d);if(r.error)throw r.error;await renderFinance("payments");setNote("Supplier invoice draft saved.");});
-    bindForm("swPayment",async function(d){var i=invoices.find(function(x){return x.id===d.invoice_id;});if(!i)throw new Error("Verified invoice not found.");var r=await client.from("finance_payment_requests").insert({invoice_id:i.id,supplier_id:i.supplier_id,amount:i.amount,currency:i.currency,purpose:d.purpose,requested_by:user.id,status:"draft"});if(r.error)throw r.error;await renderFinance("payments");setNote("Payment draft created.");});
+    bindForm("swInvoice",async function(d){var folder=role==="PROCUREMENT_OFFICER"?"procurement":"finance";d.supporting_document=await uploadEvidence("finance-private-documents",folder,d.supporting_file);delete d.supporting_file;d.amount=Number(d.amount);d.created_by=user.id;d.invoice_status="DRAFT";var r=await client.from("finance_supplier_invoices").insert(d);if(r.error)throw r.error;await renderFinance("payments");setNote("Supplier invoice draft saved.");});
+    bindForm("swPayment",async function(d){var i=invoices.find(function(x){return x.id===d.invoice_id;});if(!i)throw new Error("Verified invoice not found.");var r=await client.from("finance_payment_requests").insert({invoice_id:i.id,supplier_id:i.supplier_id,amount:i.amount,currency:i.currency,purpose:d.purpose,requested_by:user.id,status:"draft",supporting_document:i.supporting_document});if(r.error)throw r.error;await renderFinance("payments");setNote("Payment draft created.");});
     clickActions(async function(a,id){
       var r;
       if(a==="submit-invoice"||a==="verify-invoice"||a==="reject-invoice"){
