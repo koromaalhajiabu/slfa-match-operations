@@ -233,9 +233,8 @@
         if(action!=="review-eligibility")return;
         var approve=window.confirm("Have you checked official identity and date-of-birth documents, and confirmed the player's eligibility basis? Select OK to approve or Cancel to reject.");
         if(approve){
-          var evidence=window.prompt("Enter the private evidence reference/path used for verification.");
-          if(!evidence)throw new Error("A supporting evidence reference is required.");
-          var up=await client.from("nt_player_eligibility").update({identity_verified:true,dob_verified:true,evidence_path:evidence,review_status:"approved"}).eq("id",id);
+          if(!x.evidence_path)throw new Error("The uploaded private identity evidence is missing. Upload the official document before approving eligibility.");
+          var up=await client.from("nt_player_eligibility").update({identity_verified:true,dob_verified:true,review_status:"approved"}).eq("id",id);
           if(up.error)throw up.error;
         }else{
           var reason=window.prompt("Enter the reason for rejecting / returning this eligibility case.");
