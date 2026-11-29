@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "SLFA National Teams Operations",
+  "short_name": "SLFA Teams",
+  "description": "SLFA National Teams Operations — official SLFA workspace.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#071b16",
+  "theme_color": "#0b3d2e",
+  "icons": [
+    {
+      "src": "./icons/slfa-crest.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
