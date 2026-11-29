@@ -154,7 +154,12 @@
     }
     if (role === "NT_SYSTEM_ADMIN") await load("nt_player_eligibility","id,player_id,review_status,identity_verified,dob_verified,expiry_date");
     if (role === "NT_MEDICAL_OFFICER") await load("nt_medical_clearances","id,event_id,player_id,clearance_status,assessment_date,reviewed_at");
-    if (roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) await load("nt_travel_documents","id,player_id,staff_id,document_type,expiry_date,verified");
+    if (roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) {
+      await Promise.all([
+        load("nt_travel_documents","id,player_id,staff_id,document_type,expiry_date,verified,evidence_path"),
+        load("nt_travel_records","id,event_id,player_id,staff_id,origin,destination,departure_at,arrival_at,booking_reference,visa_status,created_by")
+      ]);
+    }
   }
   function player(id) { var x=(data.nt_players||[]).find(function(r){return r.id===id;});return x?x.player_name:short(id); }
   function team(id) { var x=(data.nt_teams||[]).find(function(r){return r.id===id;});return x?x.team_name:short(id); }
@@ -162,7 +167,7 @@
   function squad(id) { var x=(data.nt_squads||[]).find(function(r){return r.id===id;});return x?x.name:short(id); }
   async function renderNT(tab) {
     tab = tab || "overview";
-    var ntTabs=[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"],["alerts","Alerts"]]; if(role==="NT_SYSTEM_ADMIN") ntTabs.splice(3,0,["eligibility","Eligibility"]); shell("National Teams readiness workflow","Prepare event-specific squads, verify player eligibility, record call-up responses and track independent approvals. Medical and safeguarding content remains limited to its designated roles.",tab,ntTabs);
+    var ntTabs=[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"],["alerts","Alerts"]]; if(role==="NT_SYSTEM_ADMIN") ntTabs.splice(3,0,["eligibility","Eligibility"]); if(role==="NT_MEDICAL_OFFICER") ntTabs.splice(3,0,["medical","Medical clearance"]); if(roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) ntTabs.splice(3,0,["travel","Travel readiness"]); shell("National Teams readiness workflow","Prepare event-specific squads, verify player eligibility, record call-up responses and track independent approvals. Medical and safeguarding content remains limited to its designated roles.",tab,ntTabs);
     body('<div class="sw-empty">Loading national-team records…</div>');
     await loadNT();
     var squads=data.nt_squads||[], members=data.nt_squad_members||[], calls=data.nt_callups||[];
@@ -212,6 +217,84 @@
           if(up2.error)throw up2.error;
         }
         await renderNT("eligibility");setNote("Eligibility decision recorded.");
+      });
+      return;
+    }
+    if (tab === "medical" && role === "NT_MEDICAL_OFFICER") {
+      var medical=data.nt_medical_clearances||[];
+      var mhtml='<div class="sw-panel"><h2>Open a medical clearance assessment</h2><p class="sw-sub">Only authorised medical officers can view and update event-specific clearance statuses. Clinical notes remain in the restricted clinical-record area.</p>'+
+        form("swNewMedical",[
+          field("event_id","National-team event","select",options(data.nt_events||[],"event_title","id")),
+          field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
+          field("assessment_date","Assessment date","date")
+        ],"Create pending assessment")+'</div>'+
+        '<div class="sw-panel"><h2>Medical clearance register</h2>'+table(["Player","Event","Assessment date","Clearance status","Update"],medical.map(function(x){
+          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(event(x.event_id))+'</td><td>'+esc(date(x.assessment_date))+'</td><td>'+pill(x.clearance_status)+'</td><td><select data-clearance="'+x.id+'"><option value="">Choose status</option><option value="CLEARED">Cleared</option><option value="CONDITIONALLY_CLEARED">Conditionally cleared</option><option value="NOT_CLEARED">Not cleared</option><option value="PENDING">Pending</option></select><button class="sw-btn" data-sw="update-medical" data-id="'+x.id+'">Save</button></td></tr>';
+        }))+'</div>';
+      body(mhtml);
+      bindForm("swNewMedical",async function(d){
+        if(medical.some(function(x){return x.event_id===d.event_id&&x.player_id===d.player_id;}))throw new Error("A clearance record already exists for this player and event.");
+        d.clearance_status="PENDING";d.reviewed_by=user.id;
+        var r=await client.from("nt_medical_clearances").insert(d);if(r.error)throw r.error;
+        await renderNT("medical");setNote("Medical assessment record created.");
+      });
+      clickActions(async function(action,id){
+        if(action!=="update-medical")return;
+        var select=root.querySelector('[data-clearance="'+id+'"]');
+        if(!select||!select.value)throw new Error("Choose a clearance status.");
+        var r=await client.from("nt_medical_clearances").update({clearance_status:select.value,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",id);
+        if(r.error)throw r.error;
+        await renderNT("medical");setNote("Medical clearance status updated.");
+      });
+      return;
+    }
+    if (tab === "travel" && roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) {
+      var docs=data.nt_travel_documents||[],trips=data.nt_travel_records||[];
+      var thtml='<div class="sw-panel"><h2>Register player travel document</h2><p class="sw-sub">Do not enter passport numbers into the public interface. Store the scanned document in the approved private storage area and record only its private evidence reference.</p>'+
+        form("swNewTravelDoc",[
+          field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
+          field("document_type","Document type","select",'<option value="PASSPORT">Passport</option><option value="VISA">Visa</option><option value="OTHER">Other travel document</option>'),
+          field("expiry_date","Expiry date","date"),
+          field("evidence_path","Private evidence reference","text")
+        ],"Save unverified document")+'</div>'+
+        '<div class="sw-panel"><h2>Travel document verification</h2>'+table(["Player","Document type","Expiry","Verification","Action"],docs.map(function(x){
+          var action=!x.verified?'<button class="sw-btn" data-sw="verify-travel-doc" data-id="'+x.id+'">Verify document</button>':"Verified";
+          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(x.document_type)+'</td><td>'+esc(date(x.expiry_date))+'</td><td>'+pill(x.verified?"verified":"pending")+'</td><td>'+action+'</td></tr>';
+        }))+'</div>'+
+        '<div class="sw-panel"><h2>Create event travel record</h2>'+form("swNewTrip",[
+          field("event_id","Event","select",options(data.nt_events||[],"event_title","id")),
+          field("player_id","Player","select",options(data.nt_players||[],"player_name","id")),
+          field("origin","Departure location","text"),
+          field("destination","Destination","text"),
+          field("booking_reference","Booking reference","text")
+        ],"Save travel record")+'</div>'+
+        '<div class="sw-panel"><h2>Visa and travel readiness</h2>'+table(["Player","Event","Origin","Destination","Visa status","Update"],trips.map(function(x){
+          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(event(x.event_id))+'</td><td>'+esc(x.origin||"—")+'</td><td>'+esc(x.destination||"—")+'</td><td>'+pill(x.visa_status)+'</td><td><select data-visa="'+x.id+'"><option value="">Choose status</option><option value="APPROVED">Approved</option><option value="NOT_REQUIRED">Not required</option><option value="PENDING">Pending</option><option value="REJECTED">Rejected</option><option value="EXPIRED">Expired</option></select><button class="sw-btn" data-sw="update-visa" data-id="'+x.id+'">Save</button></td></tr>';
+        }))+'</div>';
+      body(thtml);
+      bindForm("swNewTravelDoc",async function(d){
+        var r=await client.from("nt_travel_documents").insert({player_id:d.player_id,document_type:d.document_type,expiry_date:d.expiry_date,evidence_path:d.evidence_path,verified:false});
+        if(r.error)throw r.error;
+        await renderNT("travel");setNote("Travel document saved as unverified.");
+      });
+      bindForm("swNewTrip",async function(d){
+        d.created_by=user.id;d.visa_status="PENDING";
+        var r=await client.from("nt_travel_records").insert(d);if(r.error)throw r.error;
+        await renderNT("travel");setNote("Travel record created. Verify visa status when documentary checks are complete.");
+      });
+      clickActions(async function(action,id){
+        if(action==="verify-travel-doc"){
+          var doc=docs.find(function(x){return x.id===id;});
+          if(!doc||!window.confirm("Have you checked the original travel document and its expiry date?"))return;
+          var r=await client.from("nt_travel_documents").update({verified:true}).eq("id",id);
+          if(r.error)throw r.error;
+        }else if(action==="update-visa"){
+          var select=root.querySelector('[data-visa="'+id+'"]');
+          if(!select||!select.value)throw new Error("Choose a visa status.");
+          var r2=await client.from("nt_travel_records").update({visa_status:select.value}).eq("id",id);
+          if(r2.error)throw r2.error;
+        }
+        await renderNT("travel");setNote("Travel readiness record updated.");
       });
       return;
     }
