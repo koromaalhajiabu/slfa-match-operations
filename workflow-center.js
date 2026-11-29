@@ -133,6 +133,13 @@
   function form(id,fields,submit) {
     return '<form class="sw-form" id="'+id+'">'+fields.join("")+'<div><button type="submit" class="sw-btn">'+esc(submit)+'</button></div></form>';
   }
+  async function openEvidence(bucket,objectPath) {
+    if(!objectPath) throw new Error("No evidence file is recorded for this item.");
+    var result=await client.storage.from(bucket).createSignedUrl(objectPath,300);
+    if(result.error) throw result.error;
+    if(!result.data||!result.data.signedUrl) throw new Error("A temporary secure link could not be created.");
+    window.location.assign(result.data.signedUrl);
+  }
   function shell(title,desc,tab,tabs) {
     css();
     document.getElementById("pageTitle").textContent = "Operations Workflow";
@@ -169,7 +176,7 @@
     if (roles(["NT_SYSTEM_ADMIN","NT_TEAM_MANAGER","NT_COACH"])) {
       await Promise.all([load("nt_callup_responses","id,callup_id,player_id,response,response_at,reason","created_at"),load("nt_squad_workflow_decisions","id,squad_id,previous_status,new_status,decision_note,actor_id,occurred_at","occurred_at")]);
     }
-    if (role === "NT_SYSTEM_ADMIN") await load("nt_player_eligibility","id,player_id,review_status,identity_verified,dob_verified,expiry_date");
+    if (role === "NT_SYSTEM_ADMIN") await load("nt_player_eligibility","id,player_id,review_status,identity_verified,dob_verified,expiry_date,evidence_path");
     if (role === "NT_MEDICAL_OFFICER") await load("nt_medical_clearances","id,event_id,player_id,clearance_status,assessment_date,reviewed_at,evidence_path");
     if (roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) {
       await Promise.all([
@@ -210,7 +217,7 @@
         ],"Create eligibility review")+'</div>'+
         '<div class="sw-panel"><h2>Eligibility cases</h2>'+table(["Player","Nationality","Basis","Identity","DOB","Expiry","Status","Action"],elig.map(function(x){
           var expired=x.expiry_date&&new Date(x.expiry_date)<new Date(new Date().toDateString());
-          var a='<button class="sw-btn" data-sw="review-eligibility" data-id="'+x.id+'">Record review</button>';
+          var a=(x.evidence_path?'<button class="sw-btn alt" data-sw="view-eligibility-evidence" data-id="'+x.id+'">View evidence</button>':'')+'<button class="sw-btn" data-sw="review-eligibility" data-id="'+x.id+'">Record review</button>';
           return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(x.nationality||"—")+'</td><td>'+esc(x.eligibility_basis||"—")+'</td><td>'+pill(x.identity_verified?"verified":"pending")+'</td><td>'+pill(x.dob_verified?"verified":"pending")+'</td><td>'+esc(date(x.expiry_date))+(expired?' · EXPIRED':'')+'</td><td>'+pill(expired?"expired":x.review_status)+'</td><td>'+a+'</td></tr>';
         }))+'</div>';
       body(ehtml);
@@ -221,8 +228,9 @@
         await renderNT("eligibility");setNote("Eligibility review case created.");
       });
       clickActions(async function(action,id){
-        if(action!=="review-eligibility")return;
         var x=elig.find(function(y){return y.id===id;});if(!x)throw new Error("Eligibility case not found.");
+        if(action==="view-eligibility-evidence")return openEvidence("nt-confidential-documents",x.evidence_path);
+        if(action!=="review-eligibility")return;
         var approve=window.confirm("Have you checked official identity and date-of-birth documents, and confirmed the player's eligibility basis? Select OK to approve or Cancel to reject.");
         if(approve){
           var evidence=window.prompt("Enter the private evidence reference/path used for verification.");
@@ -249,7 +257,7 @@
           fileInput("evidence_file","Supporting medical evidence (optional at pending stage)","application/pdf,image/jpeg,image/png",false)
         ],"Create pending assessment")+'</div>'+
         '<div class="sw-panel"><h2>Medical clearance register</h2>'+table(["Player","Event","Assessment date","Clearance status","Update"],medical.map(function(x){
-          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(event(x.event_id))+'</td><td>'+esc(date(x.assessment_date))+'</td><td>'+pill(x.clearance_status)+'</td><td><select data-clearance="'+x.id+'"><option value="">Choose status</option><option value="CLEARED">Cleared</option><option value="CONDITIONALLY_CLEARED">Conditionally cleared</option><option value="NOT_CLEARED">Not cleared</option><option value="PENDING">Pending</option></select><label class="sw-muted">Attach evidence for clearance<input type="file" data-med-file="'+x.id+'" accept="application/pdf,image/jpeg,image/png"></label><button class="sw-btn" data-sw="update-medical" data-id="'+x.id+'">Save</button></td></tr>';
+          return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(event(x.event_id))+'</td><td>'+esc(date(x.assessment_date))+'</td><td>'+pill(x.clearance_status)+'</td><td>'+(x.evidence_path?'<button class="sw-btn alt" data-sw="view-medical-evidence" data-id="'+x.id+'">View evidence</button><br>':'')+'<select data-clearance="'+x.id+'"><option value="">Choose status</option><option value="CLEARED">Cleared</option><option value="CONDITIONALLY_CLEARED">Conditionally cleared</option><option value="NOT_CLEARED">Not cleared</option><option value="PENDING">Pending</option></select><label class="sw-muted">Attach evidence for clearance<input type="file" data-med-file="'+x.id+'" accept="application/pdf,image/jpeg,image/png"></label><button class="sw-btn" data-sw="update-medical" data-id="'+x.id+'">Save</button></td></tr>';
         }))+'</div>';
       body(mhtml);
       bindForm("swNewMedical",async function(d){
@@ -261,6 +269,8 @@
         await renderNT("medical");setNote("Medical assessment record created.");
       });
       clickActions(async function(action,id){
+        var current=medical.find(function(x){return x.id===id;});
+        if(action==="view-medical-evidence")return openEvidence("nt-confidential-documents",current&&current.evidence_path);
         if(action!=="update-medical")return;
         var select=root.querySelector('[data-clearance="'+id+'"]');
         if(!select||!select.value)throw new Error("Choose a clearance status.");
@@ -286,7 +296,7 @@
           fileInput("evidence_file","Private travel document scan","application/pdf,image/jpeg,image/png",true)
         ],"Save unverified document")+'</div>'+
         '<div class="sw-panel"><h2>Travel document verification</h2>'+table(["Player","Document type","Expiry","Verification","Action"],docs.map(function(x){
-          var action=!x.verified?'<button class="sw-btn" data-sw="verify-travel-doc" data-id="'+x.id+'">Verify document</button>':"Verified";
+          var action=(x.evidence_path?'<button class="sw-btn alt" data-sw="view-travel-evidence" data-id="'+x.id+'">View evidence</button>':'')+(!x.verified?'<button class="sw-btn" data-sw="verify-travel-doc" data-id="'+x.id+'">Verify document</button>':"Verified");
           return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+esc(x.document_type)+'</td><td>'+esc(date(x.expiry_date))+'</td><td>'+pill(x.verified?"verified":"pending")+'</td><td>'+action+'</td></tr>';
         }))+'</div>'+
         '<div class="sw-panel"><h2>Create event travel record</h2>'+form("swNewTrip",[
@@ -312,6 +322,10 @@
         await renderNT("travel");setNote("Travel record created. Verify visa status when documentary checks are complete.");
       });
       clickActions(async function(action,id){
+        if(action==="view-travel-evidence"){
+          var docView=docs.find(function(x){return x.id===id;});
+          return openEvidence("nt-confidential-documents",docView&&docView.evidence_path);
+        }
         if(action==="verify-travel-doc"){
           var doc=docs.find(function(x){return x.id===id;});
           if(!doc||!window.confirm("Have you checked the original travel document and its expiry date?"))return;
@@ -416,11 +430,11 @@
     await Promise.all([
       load("finance_procurement_requests","id,request_reference,department,request_title,justification,estimated_amount,currency,priority,request_status,requested_by,approved_by,approved_at,supplier_id","created_at"),
       load("finance_procurement_items","id,request_id,item_description,quantity,unit,estimated_unit_cost"),
-      load("finance_procurement_quotes","id,procurement_request_id,supplier_id,quote_reference,amount,currency,conflict_declared"),
+      load("finance_procurement_quotes","id,procurement_request_id,supplier_id,quote_reference,amount,currency,conflict_declared,evidence_path"),
       load("finance_suppliers","id,supplier_name,supplier_status"),
       load("finance_purchase_orders","id,procurement_request_id,supplier_id,po_number,amount,currency,status,issued_by,issued_at"),
-      load("finance_goods_receipts","id,purchase_order_id,received_at,quantity_received,condition,received_by"),
-      load("finance_supplier_invoices","id,invoice_number,supplier_id,purchase_order_id,invoice_date,due_date,amount,currency,invoice_status,created_by,verified_by,verified_at","created_at"),
+      load("finance_goods_receipts","id,purchase_order_id,received_at,quantity_received,condition,received_by,evidence_path,notes"),
+      load("finance_supplier_invoices","id,invoice_number,supplier_id,purchase_order_id,invoice_date,due_date,amount,currency,invoice_status,created_by,verified_by,verified_at,supporting_document","created_at"),
       load("finance_payment_requests","id,invoice_id,supplier_id,project_id,amount,currency,purpose,status,requested_by,approved_by,paid_by,paid_at,payment_reference","created_at"),
       load("finance_payment_reconciliations","id,payment_request_id,statement_reference,statement_date,statement_amount,currency,reconciliation_status,submitted_by,reviewed_by,reviewed_at,review_note"),
       load("finance_budgets","id,fiscal_year,department,currency,total_amount,budget_status"),
