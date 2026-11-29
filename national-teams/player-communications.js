@@ -41,6 +41,7 @@
       '#ntComms .nc-verified,#ntComms .nc-sent_confirmed,#ntComms .nc-delivery_confirmed,#ntComms .nc-completed{background:#dcfce7;color:#166534}',
       '#ntComms .nc-failed,#ntComms .nc-no_answer{background:#fee2e2;color:#991b1b}#ntComms .nc-initiated,#ntComms .nc-follow_up_required{background:#fef3c7;color:#854d0e}',
       '#ntComms .nc-muted{color:#687b70;font-size:11px;line-height:1.5}',
+      '#ntComms .nc-provider-link{display:flex;gap:5px;align-items:center;max-width:260px;margin-top:5px}#ntComms .nc-provider-link input{padding:7px;font-size:11px}',
       '@media(max-width:800px){#ntComms .nc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#ntComms .nc-form{grid-template-columns:repeat(2,minmax(0,1fr))}}',
       '@media(max-width:520px){#ntComms .nc-form{grid-template-columns:1fr}#ntComms .nc-hero{padding:17px}#ntComms .nc-panel{padding:12px}}'
     ].join("");
@@ -77,7 +78,8 @@
       ["callups",client.from("nt_callups").select("id,event_id,player_id,selection_status,created_at").order("created_at",{ascending:false})],
       ["responses",client.from("nt_callup_responses").select("id,callup_id,player_id,response,response_at").order("created_at",{ascending:false})],
       ["contacts",client.from("nt_player_contacts").select("id,player_id,player_email,player_phone,whatsapp_phone,preferred_channel,club_contact_name,club_email,club_phone,contact_verified,contact_verified_at,contact_verified_by,created_by,updated_at").order("updated_at",{ascending:false})],
-      ["communications",client.from("nt_callup_communications").select("id,callup_id,player_id,recipient_type,channel,attempt_status,recipient_name,recipient_address,message_subject,outcome_note,recorded_by,attempted_at,outcome_updated_at").order("attempted_at",{ascending:false}).limit(100)]
+      ["communications",client.from("nt_callup_communications").select("id,callup_id,player_id,recipient_type,channel,attempt_status,recipient_name,recipient_address,message_subject,outcome_note,recorded_by,attempted_at,outcome_updated_at,provider_key,provider_message_id,provider_delivery_status,provider_last_event_at,provider_error_code").order("attempted_at",{ascending:false}).limit(100)],
+      ["receipts",client.from("nt_callup_delivery_events").select("id,communication_id,provider_key,provider_event_id,provider_message_id,event_type,delivery_status,provider_occurred_at,received_at,error_code").order("received_at",{ascending:false}).limit(50)]
     ];
     var results=await Promise.all(specs.map(function(x){return x[1];}));
     for(var i=0;i<specs.length;i++){if(results[i].error)throw results[i].error;rows[specs[i][0]]=results[i].data||[];}
@@ -138,7 +140,7 @@
   function render(){
     css();
     pageTitle.textContent="Player Communications";
-    var drafts=[],prints=[],calls=rows.callups.filter(function(c){return ["INVITED","CONFIRMED"].indexOf(String(c.selection_status||"").toUpperCase())>=0;});
+    var drafts=[],prints=[],portalItems=[],calls=rows.callups.filter(function(c){return ["INVITED","CONFIRMED"].indexOf(String(c.selection_status||"").toUpperCase())>=0;});
     var waiting=calls.filter(function(c){return String(c.selection_status).toUpperCase()==="INVITED";}).length;
     var missing=calls.filter(function(c){return !contactFor(c.player_id);}).length;
     var html='<div id="ntComms"><div class="nc-hero"><h1>Player Call-up & Communication Centre</h1><p>Prepare official call-up notices, contact players and their clubs, record follow-up calls, and maintain a communication history for each invitation.</p></div><div id="ncNote" class="nc-note"></div>';
@@ -150,20 +152,56 @@
     html+='<label>Club contact name<input name="club_contact_name" type="text" placeholder="Club secretary / team manager"></label><label>Club email<input name="club_email" type="email" placeholder="club@example.com"></label><label>Club phone<input name="club_phone" type="tel" placeholder="+232..."></label>';
     html+='<label class="nc-check"><input type="checkbox" name="mark_contact_verified" value="true"> I have verified these details with the player or club</label><div><button class="nc-btn" type="submit">Save contact details</button></div></form></div>';
     html+='<div class="nc-panel"><h2>Current player call-ups</h2><p class="nc-sub">Email, WhatsApp, SMS and phone actions open the matching app on this device. The system records an initiated attempt; an officer must confirm the outcome. It does not claim automated delivery.</p>';
-    html+=table(["Player / club","Event","Contact player","Notify club"],calls.map(function(c){
+    html+=table(["Player / club","Event","Player response portal","Contact player","Notify club"],calls.map(function(c){
       var p=playerRow(c.player_id),ev=eventRow(c.event_id),ct=contactFor(c.player_id),response=rows.responses.find(function(r){return r.callup_id===c.id;});
-      return '<tr><td><strong>'+esc(p?p.player_name:"Unknown player")+'</strong><br>'+pill(c.selection_status)+'<br><span class="nc-muted">'+esc((p&&p.current_club_name)||"Club not recorded")+'</span>'+(ct&&ct.contact_verified?'<br><span class="nc-muted">Verified '+esc(day(String(ct.contact_verified_at||"").slice(0,10)))+'</span>':"")+(response?'<br><span class="nc-muted">Response: '+esc(response.response)+'</span>':"")+'</td><td>'+esc(ev?ev.event_title:"Event")+'<br><span class="nc-muted">'+esc(ev?day(ev.start_date):"")+(ev&&ev.end_date?" – "+esc(day(ev.end_date)):"")+(ev&&ev.venue?"<br>"+esc(ev.venue):"")+'</span></td><td>'+contactActions(c,"player",drafts,prints)+'</td><td>'+contactActions(c,"club",drafts,prints)+'</td></tr>';
+      portalItems.push(c);var portalIndex=portalItems.length-1;
+      var portalAction=String(c.selection_status).toUpperCase()==="INVITED"?'<button class="nc-btn alt" type="button" data-player-portal="'+portalIndex+'">Create / reissue link</button><br><span class="nc-muted">Single-use link · expires in 14 days. Reissue revokes the previous link.</span>':'<span class="nc-muted">Player response recorded or invitation closed.</span>';
+      return '<tr><td><strong>'+esc(p?p.player_name:"Unknown player")+'</strong><br>'+pill(c.selection_status)+'<br><span class="nc-muted">'+esc((p&&p.current_club_name)||"Club not recorded")+'</span>'+(ct&&ct.contact_verified?'<br><span class="nc-muted">Verified '+esc(day(String(ct.contact_verified_at||"").slice(0,10)))+'</span>':"")+(response?'<br><span class="nc-muted">Response: '+esc(response.response)+'</span>':"")+'</td><td>'+esc(ev?ev.event_title:"Event")+'<br><span class="nc-muted">'+esc(ev?day(ev.start_date):"")+(ev&&ev.end_date?" – "+esc(day(ev.end_date)):"")+(ev&&ev.venue?"<br>"+esc(ev.venue):"")+'</span></td><td>'+portalAction+'</td><td>'+contactActions(c,"player",drafts,prints)+'</td><td>'+contactActions(c,"club",drafts,prints)+'</td></tr>';
     }))+'</div>';
     html+='<div class="nc-panel"><h2>Communication audit trail</h2><p class="nc-sub">"Sent" and "delivery confirmed" are manually recorded by the responsible officer unless an approved provider integration later supplies delivery receipts.</p>';
-    html+=table(["Player","Recipient","Method","Contact","Status","Attempt time","Record outcome"],rows.communications.map(function(x){
+    html+=table(["Player","Recipient","Method","Contact","Officer status","Provider receipt","Attempt time","Record outcome / provider reference"],rows.communications.map(function(x){
       var canUpdate=x.recorded_by===user.id&&x.attempt_status==="initiated";
       var action=canUpdate?'<select data-outcome="'+esc(x.id)+'"><option value="">Select outcome</option><option value="sent_confirmed">Sent – officer confirmed</option><option value="delivery_confirmed">Delivery confirmed</option><option value="no_answer">No answer</option><option value="failed">Failed</option><option value="follow_up_required">Follow-up required</option><option value="completed">Completed</option></select><button class="nc-btn" data-save-outcome="'+esc(x.id)+'">Save</button>':"—";
-      return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+pill(x.recipient_type)+'</td><td>'+esc(x.channel)+'</td><td>'+esc(x.recipient_name||x.recipient_address)+'</td><td>'+pill(x.attempt_status)+'</td><td>'+esc(dt(x.attempted_at))+'</td><td>'+action+(x.outcome_note?'<br><span class="nc-muted">'+esc(x.outcome_note)+'</span>':"")+'</td></tr>';
+      var receipt=x.provider_delivery_status?pill(x.provider_delivery_status):'<span class="nc-muted">No provider receipt</span>';
+      var providerForm="";
+      if(!x.provider_message_id&&x.channel==="email")providerForm='<div class="nc-provider-link"><input type="text" maxlength="300" data-provider-id="'+esc(x.id)+'" placeholder="Resend email ID"><button class="nc-btn alt" type="button" data-link-provider="'+esc(x.id)+'" data-provider-key="resend">Link ID</button></div>';
+      if(!x.provider_message_id&&x.channel==="whatsapp")providerForm='<div class="nc-provider-link"><input type="text" maxlength="300" data-provider-id="'+esc(x.id)+'" placeholder="Meta WhatsApp message ID"><button class="nc-btn alt" type="button" data-link-provider="'+esc(x.id)+'" data-provider-key="meta_whatsapp">Link ID</button></div>';
+      var linked=x.provider_message_id?'<span class="nc-muted">'+esc(x.provider_key)+' · '+esc(x.provider_message_id)+'</span>':providerForm;
+      return '<tr><td>'+esc(player(x.player_id))+'</td><td>'+pill(x.recipient_type)+'</td><td>'+esc(x.channel)+'</td><td>'+esc(x.recipient_name||x.recipient_address)+'</td><td>'+pill(x.attempt_status)+'</td><td>'+receipt+(x.provider_error_code?'<br><span class="nc-muted">Provider code: '+esc(x.provider_error_code)+'</span>':"")+(x.provider_last_event_at?'<br><span class="nc-muted">'+esc(dt(x.provider_last_event_at))+'</span>':"")+'</td><td>'+esc(dt(x.attempted_at))+'</td><td>'+action+(x.outcome_note?'<br><span class="nc-muted">'+esc(x.outcome_note)+'</span>':"")+(linked?'<br>'+linked:"")+'</td></tr>';
     }))+'</div>';
+    html+='<div class="nc-panel"><h2>Provider delivery receipt events</h2><p class="nc-sub">This event ledger is populated only after a provider-signed webhook is configured. Provider message IDs must be linked to the related email or WhatsApp attempt. Events that arrive before a message ID is linked are retained for later matching.</p>'+table(["Provider","Message ID","Event","Receipt status","Provider time","Communication"],rows.receipts.map(function(e){return '<tr><td>'+esc(e.provider_key)+'</td><td>'+esc(e.provider_message_id)+'</td><td>'+esc(e.event_type)+'</td><td>'+pill(e.delivery_status)+'</td><td>'+esc(dt(e.provider_occurred_at||e.received_at))+'</td><td>'+(e.communication_id?'Linked':'<span class="nc-muted">Not linked yet</span>')+'</td></tr>';}))+'</div>';
     html+='<div class="nc-panel"><h2>Contact directory</h2>'+table(["Player","Email","Phone","WhatsApp","Preferred","Club contact","Verification"],rows.contacts.map(function(c){
       var p=playerRow(c.player_id);return '<tr><td>'+esc(p?p.player_name:"Unknown player")+'</td><td>'+esc(c.player_email||"—")+'</td><td>'+esc(c.player_phone||"—")+'</td><td>'+esc(c.whatsapp_phone||"—")+'</td><td>'+pill(c.preferred_channel)+'</td><td>'+esc(c.club_contact_name||"—")+'</td><td>'+pill(c.contact_verified?"verified":"unverified")+'</td></tr>';
     }))+'</div></div>';
     root.innerHTML=html;
+    Array.prototype.forEach.call(root.querySelectorAll("[data-player-portal]"),function(button){
+      button.addEventListener("click",async function(){
+        var call=portalItems[Number(button.dataset.playerPortal)];if(!call)return;button.disabled=true;button.textContent="Creating secure link…";
+        try{
+          var sessionResult=await client.auth.getSession(),session=sessionResult.data&&sessionResult.data.session;
+          if(!session)throw new Error("Your staff session has expired. Sign in again.");
+          var response=await fetch(cfg.url+"/functions/v1/nt-player-response-portal",{method:"POST",headers:{apikey:cfg.key,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"issue",callup_id:call.id})});
+          var result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||"The player response link could not be created.");
+          var copied=false;if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(result.portal_url);copied=true;}catch(_){}}
+          if(!copied)window.prompt("Copy this secure, single-use player response link. It expires "+dt(result.expires_at)+":",result.portal_url);
+          button.textContent="Reissue link";note(copied?"Secure player response link copied. Paste it into the player's verified WhatsApp or email. It expires "+dt(result.expires_at)+". Any earlier unused link has been revoked.":"Secure link created. Copy it from the dialog and send it to the player. Any earlier unused link has been revoked.");
+        }catch(err){button.disabled=false;button.textContent="Create / reissue link";note(err.message||String(err),true);}
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-link-provider]"),function(button){
+      button.addEventListener("click",async function(){
+        var id=button.dataset.linkProvider,input=root.querySelector('[data-provider-id="'+id+'"]'),messageId=String(input&&input.value||"").trim();
+        if(!messageId){note("Enter the message ID returned by the email or WhatsApp provider.",true);return;}
+        button.disabled=true;
+        try{
+          var sessionResult=await client.auth.getSession(),session=sessionResult.data&&sessionResult.data.session;
+          if(!session)throw new Error("Your staff session has expired. Sign in again.");
+          var response=await fetch(cfg.url+"/functions/v1/nt-player-response-portal",{method:"POST",headers:{apikey:cfg.key,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"link-provider-message",communication_id:id,provider_key:button.dataset.providerKey,provider_message_id:messageId})});
+          var result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||"Provider message ID could not be linked.");
+          await loadData();render();note("Provider message reference linked. Signed delivery receipts will update this communication record automatically.");
+        }catch(err){button.disabled=false;note(err.message||String(err),true);}
+      });
+    });
     var form=document.getElementById("ncContactForm");
     if(form){
       form.elements.player_id.addEventListener("change",function(){
