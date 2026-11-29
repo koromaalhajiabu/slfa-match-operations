@@ -148,7 +148,7 @@
     html+='<label>Player email<input name="player_email" type="email" placeholder="player@example.com"></label><label>Player phone<input name="player_phone" type="tel" placeholder="+232..."></label>';
     html+='<label>WhatsApp number<input name="whatsapp_phone" type="tel" placeholder="+232..."></label><label>Preferred contact method<select name="preferred_channel"><option value="phone">Phone call</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="sms">SMS</option></select></label>';
     html+='<label>Club contact name<input name="club_contact_name" type="text" placeholder="Club secretary / team manager"></label><label>Club email<input name="club_email" type="email" placeholder="club@example.com"></label><label>Club phone<input name="club_phone" type="tel" placeholder="+232..."></label>';
-    html+='<label class="nc-check"><input type="hidden" name="contact_verified" value="false"><input type="checkbox" name="contact_verified" value="true"> I have verified these details with the player or club</label><div><button class="nc-btn" type="submit">Save contact details</button></div></form></div>';
+    html+='<label class="nc-check"><input type="checkbox" name="mark_contact_verified" value="true"> I have verified these details with the player or club</label><div><button class="nc-btn" type="submit">Save contact details</button></div></form></div>';
     html+='<div class="nc-panel"><h2>Current player call-ups</h2><p class="nc-sub">Email, WhatsApp, SMS and phone actions open the matching app on this device. The system records an initiated attempt; an officer must confirm the outcome. It does not claim automated delivery.</p>';
     html+=table(["Player / club","Event","Contact player","Notify club"],calls.map(function(c){
       var p=playerRow(c.player_id),ev=eventRow(c.event_id),ct=contactFor(c.player_id),response=rows.responses.find(function(r){return r.callup_id===c.id;});
@@ -169,12 +169,12 @@
       form.elements.player_id.addEventListener("change",function(){
         var c=contactFor(form.elements.player_id.value);
         ["player_email","player_phone","whatsapp_phone","preferred_channel","club_contact_name","club_email","club_phone"].forEach(function(n){form.elements[n].value=c?(c[n]||""):(n==="preferred_channel"?"phone":"");});
-        form.elements.contact_verified.checked=!!(c&&c.contact_verified);
+        form.elements.mark_contact_verified.checked=!!(c&&c.contact_verified);
       });
       form.addEventListener("submit",async function(e){
         e.preventDefault();if(busy)return;busy=true;
         try{
-          var fd=new FormData(form),verified=fd.get("contact_verified")==="true",pid=String(fd.get("player_id")||"");
+          var fd=new FormData(form),verified=fd.get("mark_contact_verified")==="true",pid=String(fd.get("player_id")||"");
           var payload={
             player_id:pid,player_email:String(fd.get("player_email")||"").trim()||null,
             player_phone:String(fd.get("player_phone")||"").trim()||null,whatsapp_phone:String(fd.get("whatsapp_phone")||"").trim()||null,
