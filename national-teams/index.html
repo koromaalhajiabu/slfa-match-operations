@@ -29,6 +29,9 @@ input,select,textarea{width:100%;padding:12px 13px;border:1px solid #d5e0d9;bord
 .auth{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 12% 10%,rgba(8,116,71,.12),transparent 42%),radial-gradient(ellipse at 92% 88%,rgba(166,217,106,.13),transparent 46%),linear-gradient(145deg,#f5faf7,#edf5f0)}
 .auth:before{content:"";position:absolute;z-index:0;inset:0;background-image:url("https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Coat_of_arms_of_Sierra_Leone.svg/3840px-Coat_of_arms_of_Sierra_Leone.svg.png");background-repeat:no-repeat;background-position:center 47%;background-size:min(58vw,570px) auto;opacity:.115;filter:saturate(.82);pointer-events:none}
 .authbox{position:relative;z-index:1;background:rgba(255,255,255,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-color:rgba(255,255,255,.94);box-shadow:0 28px 85px rgba(7,61,45,.16),0 2px 12px rgba(7,61,45,.05)}
+.authbox{overflow:hidden}
+.authbox:before{content:"";position:absolute;z-index:0;inset:0;background-image:url("https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Coat_of_arms_of_Sierra_Leone.svg/3840px-Coat_of_arms_of_Sierra_Leone.svg.png");background-repeat:no-repeat;background-position:center 47%;background-size:min(78%,350px) auto;opacity:.10;filter:saturate(.82);pointer-events:none}
+.authbox>*{position:relative;z-index:1}
 .authbox .brand{padding-bottom:14px;border-bottom:1px solid rgba(8,116,71,.12)}
 .authbox h1{margin-top:23px}
 @media(max-width:600px){.auth{padding:18px 14px}.auth:before{background-size:min(92vw,440px) auto;background-position:center 44%;opacity:.105}.authbox{padding:25px 21px;width:min(460px,100%)}}
