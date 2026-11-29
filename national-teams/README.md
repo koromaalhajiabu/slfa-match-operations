@@ -32,3 +32,5 @@ See the repository-level [SLFA Administration Handover Framework](../SLFA-ADMINI
 ## Security, Access and Recovery Assurance
 
 The navigation includes a restricted **Security & Recovery Assurance** centre for active `DEVELOPER` and `SUPER_ADMIN` system identities. It provides quarterly role recertification snapshots, a database-generated access/security event queue, and a two-person recovery-evidence submission/verification workflow. It does not automatically inspect or restore Supabase backups, detect all failed sign-ins, or certify security compliance. Refer to the repository-level [SLFA European Assurance Baseline](../SLFA-EUROPEAN-ASSURANCE-BASELINE.md) for the exact scope and remaining acceptance requirements.
+
+Database source: the Assurance Centre's versioned SQL is stored in `national-teams/database/20261129113000_security_access_recovery_assurance.sql`. The live project migration history records the already-applied database changes; the GitHub Pages workflow deploys the frontend only and never executes SQL.
