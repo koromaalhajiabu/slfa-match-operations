@@ -105,7 +105,7 @@
     var results = await Promise.all([
       client.rpc("get_slfa_assurance_access_roster"),
       client.from("slfa_access_reviews").select("*").eq("application_key", appKey).order("created_at", { ascending: false }).limit(100),
-      client.from("slfa_security_events").select("id,event_code,category,severity,summary,actor_id,target_user_id,resource_table,resource_id,metadata,event_status,acknowledged_by,acknowledged_at,resolution_note,created_at").order("created_at", { ascending: false }).limit(40),
+      client.from("slfa_security_events").select("id,event_code,category,severity,summary,actor_id,target_user_id,resource_table,resource_id,metadata,event_status,acknowledged_by,acknowledged_at,resolution_note,source,created_at").order("created_at", { ascending: false }).limit(40),
       client.from("slfa_recovery_exercises").select("id,application_key,exercise_type,performed_at,data_scope,backup_reference,restore_performed,outcome,target_rpo_minutes,measured_rpo_minutes,target_rto_minutes,measured_rto_minutes,evidence_reference,findings,follow_up_action,follow_up_due,submitted_by,verification_status,reviewed_by,reviewed_at,verification_note").eq("application_key", appKey).order("performed_at", { ascending: false }).limit(30)
     ]);
     var errs = results.filter(function (r) { return r.error; });
@@ -187,7 +187,7 @@
       '<label class="ac-field">Backup / provider reference<input name="backup_reference" maxlength="300" placeholder="Provider backup ID or reference"></label>' +
       '<label class="ac-field">Evidence reference<input name="evidence_reference" maxlength="500" placeholder="Ticket, report or controlled evidence link"></label>' +
       '<label class="ac-field">Follow-up due date<input name="follow_up_due" type="date"></label>' +
-      '<label class="ac-field">Restore actually performed<label><input name="restore_performed" type="checkbox"> Yes, restore was executed</label></label>' +
+      '<label class="ac-field">Restore actually performed<input name="restore_performed" type="checkbox"> Yes, restore was executed</label>' +
       '<label class="ac-field ac-wide">Findings<textarea name="findings" maxlength="3000" placeholder="Observed results, gaps or exceptions"></textarea></label>' +
       '<label class="ac-field ac-wide">Follow-up action<textarea name="follow_up_action" maxlength="2000" placeholder="Action owner and corrective task"></textarea></label>' +
       '<div class="ac-actions ac-wide"><button class="ac-btn" type="submit">Submit recovery evidence for verification</button></div></form>' +
