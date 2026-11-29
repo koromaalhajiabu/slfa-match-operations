@@ -397,6 +397,9 @@
       load("finance_budgets","id,fiscal_year,department,currency,total_amount,budget_status"),
       load("finance_budget_revisions","id,budget_id,revision_no,reason,previous_amount,revised_amount,status,requested_by,approved_by,approved_at")
     ]);
+    if (roles(["FINANCE_ADMIN","PROCUREMENT_OFFICER","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"])) {
+      await load("finance_procurement_approvals","id,request_id,decision,comments,actor_id,occurred_at","occurred_at");
+    }
     if (roles(["FINANCE_ADMIN","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"])) {
       await load("finance_workflow_audit","id,entity_type,entity_id,event_key,previous_status,new_status,actor_id,occurred_at","occurred_at");
     }
@@ -501,6 +504,9 @@
         var req0=req.find(function(x){return x.id===id;});
         var status0=a==="approve-request"?"APPROVED":"REJECTED";
         var update={request_status:status0};
+        var decisionNote=window.prompt(status0==="REJECTED"?"Reason for rejecting this request (required):":"Approval note (optional):");
+        if(status0==="REJECTED"&&!decisionNote)throw new Error("A rejection reason is required.");
+        update.decision_note=decisionNote||null;
         if(status0==="APPROVED"){if(!s||!s.value)throw new Error("Choose a quoted supplier.");update.supplier_id=s.value;}
         r=await client.from("finance_procurement_requests").update(update).eq("id",id);
       } else if(a==="issue-po")r=await client.from("finance_purchase_orders").update({status:"issued"}).eq("id",id);
@@ -589,6 +595,7 @@
     body('<div class="sw-panel"><h2>Procurement decisions</h2>'+table(["Reference","Status","Requester","Approver","Date"],req.map(function(r){return '<tr><td>'+esc(r.request_reference)+'</td><td>'+pill(r.request_status)+'</td><td>'+esc(short(r.requested_by))+'</td><td>'+esc(short(r.approved_by))+'</td><td>'+esc(dt(r.approved_at))+'</td></tr>';}))+'</div>'+
       '<div class="sw-panel"><h2>Budget revision decisions</h2>'+table(["Budget","Revision","Status","Requester","Approver","Date"],revs.map(function(r){return '<tr><td>'+esc(short(r.budget_id))+'</td><td>'+esc(r.revision_no)+'</td><td>'+pill(r.status)+'</td><td>'+esc(short(r.requested_by))+'</td><td>'+esc(short(r.approved_by))+'</td><td>'+esc(dt(r.approved_at))+'</td></tr>';}))+'</div>'+
       '<div class="sw-panel"><h2>Payment and reconciliation history</h2>'+table(["Payment purpose","Status","Requested by","Approved by","Paid by","Paid at"],(data.finance_payment_requests||[]).map(function(p){return '<tr><td>'+esc(p.purpose)+'</td><td>'+pill(p.status)+'</td><td>'+esc(short(p.requested_by))+'</td><td>'+esc(short(p.approved_by))+'</td><td>'+esc(short(p.paid_by))+'</td><td>'+esc(dt(p.paid_at))+'</td></tr>';}))+'</div>'+
+      (roles(["FINANCE_ADMIN","PROCUREMENT_OFFICER","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"]) ? '<div class="sw-panel"><h2>Procurement approval decisions</h2><p class="sw-sub">Decision records are written by a database trigger in the same transaction as the approval or rejection.</p>'+table(["Request","Decision","Decision note","Actor","Time"],(data.finance_procurement_approvals||[]).map(function(x){return '<tr><td>'+esc(requestRef(x.request_id))+'</td><td>'+pill(x.decision)+'</td><td>'+esc(x.comments||"—")+'</td><td>'+esc(short(x.actor_id))+'</td><td>'+esc(dt(x.occurred_at))+'</td></tr>';}))+'</div>' : '')+
       (roles(["FINANCE_ADMIN","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"]) ? '<div class="sw-panel"><h2>Financial workflow audit register</h2><p class="sw-sub">Metadata-only, database-generated record of status changes and receipts. Evidence documents and free-text justifications are not copied here.</p>'+table(["Entity","Record","Event","From","To","Actor","Time"],(data.finance_workflow_audit||[]).map(function(x){return '<tr><td>'+esc(x.entity_type)+'</td><td>'+esc(short(x.entity_id))+'</td><td>'+esc(x.event_key)+'</td><td>'+pill(x.previous_status||"—")+'</td><td>'+pill(x.new_status||"—")+'</td><td>'+esc(short(x.actor_id))+'</td><td>'+esc(dt(x.occurred_at))+'</td></tr>';}))+'</div>' : ''));
   }
   async function renderAlerts() {
