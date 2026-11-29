@@ -30,7 +30,7 @@ input,select,textarea{width:100%;padding:12px 13px;border:1px solid #d5e0d9;bord
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script><script src="./config.js"></script><script>
 (function(){
 'use strict';
-var cfg=window.SLFA_FINANCE_CONFIG||{},client=window.supabase.createClient(cfg.url,cfg.key),user=null,profile=null,role=null,current='overview',editing=null,accessTargetUserId=null,managedProfiles=[];
+var cfg=window.SLFA_FINANCE_CONFIG||{},client=window.supabase.createClient(cfg.url,cfg.key),user=null,profile=null,role=null,current='overview',editing=null,accessTargetUserId=null,managedProfiles=[];window.__SLFA_ASSURANCE_CLIENT__=client;
 var $=function(id){return document.getElementById(id)},esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var defs={finance_budget_revisions:{label:'Budget Revisions',fields:[['budget_id','Budget ID','text'],['revision_no','Revision number','number'],['reason','Reason','textarea'],['previous_amount','Previous amount','number'],['revised_amount','Revised amount','number'],['status','Status','text']]},
 finance_procurement_quotes:{label:'Procurement Quotations',fields:[['procurement_request_id','Request ID','text'],['supplier_id','Supplier ID','text'],['quote_reference','Quote reference','text'],['amount','Amount','number'],['currency','Currency','text'],['evaluated_score','Evaluation score','number'],['evaluation_notes','Evaluation notes','textarea'],['conflict_declared','Conflict declared','checkbox'],['evidence_path','Evidence path','text']]},
@@ -107,4 +107,4 @@ client.auth.onAuthStateChange(function(event){if(event==='SIGNED_IN')boot()});au
 })();
 </script><button type="button" data-pwa-install hidden style="position:fixed;right:16px;bottom:16px;z-index:20;border:0;border-radius:999px;padding:13px 18px;background:#102b4e;color:white;font-weight:800;box-shadow:0 5px 22px #0003">＋ Install SLFA Finance</button><script>
 (()=>{let deferred=null;const buttons=[...document.querySelectorAll('[data-pwa-install]')];function show(){buttons.forEach(b=>b.hidden=!deferred)}window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;show()});buttons.forEach(b=>b.addEventListener('click',async()=>{if(!deferred){alert('To install, open Chrome menu ⋮ and choose Install app or Add to Home screen.');return}deferred.prompt();await deferred.userChoice;deferred=null;show()}));window.addEventListener('appinstalled',()=>{deferred=null;show()});if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(e=>console.error('PWA service worker:',e)))} })();
-</script></body></html>
+</script><script src="../assurance-center.js"></script></body></html>
