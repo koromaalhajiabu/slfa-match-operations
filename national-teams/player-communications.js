@@ -188,7 +188,22 @@
         }catch(err){button.disabled=false;button.textContent="Create / reissue link";note(err.message||String(err),true);}
       });
     });
-    Array.prototype.forEach.call(root.querySelectorAll("[data-send-callup]"),function(button){\n      button.addEventListener("click",async function(){\n        var callupId=button.dataset.sendCallup,select=root.querySelector('[data-send-channel="'+callupId+'"]'),channel=String(select&&select.value||"");\n        if(!callupId||["email","whatsapp","sms"].indexOf(channel)<0){note("Choose an official call-up delivery channel.",true);return;}\n        if(!window.confirm("Send the official SLFA call-up to this player\'s verified "+channel+" contact?"))return;\n        button.disabled=true;button.textContent="Sending…";\n        try{\n          var sessionResult=await client.auth.getSession(),session=sessionResult.data&&sessionResult.data.session;\n          if(!session)throw new Error("Your staff session has expired. Sign in again.");\n          var response=await fetch(cfg.url+"/functions/v1/nt-send-player-callup",{method:"POST",headers:{apikey:cfg.key,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({callup_id:callupId,channel:channel})});\n          var result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||"The official call-up could not be sent.");\n          await loadData();render();note("Provider accepted the official call-up via "+result.provider+". Message reference: "+result.provider_message_id+". Final delivery will appear when the provider sends its signed receipt.");\n        }catch(err){button.disabled=false;button.textContent="Send official call-up";note(err.message||String(err),true);}\n      });\n    });\n    Array.prototype.forEach.call(root.querySelectorAll("[data-link-provider]"),function(button){
+    Array.prototype.forEach.call(root.querySelectorAll("[data-send-callup]"),function(button){
+      button.addEventListener("click",async function(){
+        var callupId=button.dataset.sendCallup,select=root.querySelector('[data-send-channel="'+callupId+'"]'),channel=String(select&&select.value||"");
+        if(!callupId||["email","whatsapp","sms"].indexOf(channel)<0){note("Choose an official call-up delivery channel.",true);return;}
+        if(!window.confirm("Send the official SLFA call-up to this player\'s verified "+channel+" contact?"))return;
+        button.disabled=true;button.textContent="Sending…";
+        try{
+          var sessionResult=await client.auth.getSession(),session=sessionResult.data&&sessionResult.data.session;
+          if(!session)throw new Error("Your staff session has expired. Sign in again.");
+          var response=await fetch(cfg.url+"/functions/v1/nt-send-player-callup",{method:"POST",headers:{apikey:cfg.key,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({callup_id:callupId,channel:channel})});
+          var result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||"The official call-up could not be sent.");
+          await loadData();render();note("Provider accepted the official call-up via "+result.provider+". Message reference: "+result.provider_message_id+". Final delivery will appear when the provider sends its signed receipt.");
+        }catch(err){button.disabled=false;button.textContent="Send official call-up";note(err.message||String(err),true);}
+      });
+    });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-link-provider]"),function(button){
       button.addEventListener("click",async function(){
         var id=button.dataset.linkProvider,input=root.querySelector('[data-provider-id="'+id+'"]'),messageId=String(input&&input.value||"").trim();
         if(!messageId){note("Enter the message ID returned by the email or WhatsApp provider.",true);return;}
