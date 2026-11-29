@@ -5,6 +5,7 @@ This application uses two Supabase Edge Functions in the dedicated National Team
 - Project: `bixmywzrxunoaukavndh`
 - Player portal endpoint: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-player-response-portal`
 - Provider webhook endpoint: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-provider-delivery-webhook`
+- Outbound call-up sender: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-send-player-callup`
 - Edge Function secrets: https://supabase.com/dashboard/project/bixmywzrxunoaukavndh/functions/secrets
 
 ## Player response portal
@@ -52,6 +53,46 @@ Resend's webhook signature is verified against the raw request body. Duplicate e
 5. When your WhatsApp Cloud API send call returns a message ID (usually a `wamid...` value), link it to the matching WhatsApp communication record in Player Communications using **Link ID**.
 
 The callback validates the `X-Hub-Signature-256` HMAC signature and records Meta's sent, delivered, read and failed status events. Duplicate status events are deduplicated.
+
+## Automatic outbound official call-up sending (Resend, Meta WhatsApp and Twilio)
+
+The Player Communications screen now has a **Send official call-up** control for each outstanding invitation. Sending runs in the National Teams Supabase project and requires an active `NT_SYSTEM_ADMIN` or `NT_TEAM_MANAGER` session. It sends only for call-ups in `INVITED` status and only when the player's contact record is marked verified. Missing credentials cause that channel to fail closed.
+
+### Resend email secrets
+- `RESEND_API_KEY` — Resend API key.
+- `RESEND_FROM_EMAIL` — sender identity on a domain verified in Resend.
+- `RESEND_WEBHOOK_SECRET` — webhook signing secret.
+Webhook: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-provider-delivery-webhook?provider=resend`
+Subscribe to `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, and `email.complained`.
+
+### Meta WhatsApp Cloud API secrets
+- `META_ACCESS_TOKEN` — system-user token with WhatsApp messaging permission.
+- `META_PHONE_NUMBER_ID` — WhatsApp Business phone-number ID.
+- `META_GRAPH_API_VERSION` — supported Graph API version in `vNN.N` format.
+- `META_WHATSAPP_TEMPLATE_NAME` — approved template name.
+- `META_WHATSAPP_TEMPLATE_LANGUAGE` — template language code (defaults to `en`).
+- `META_APP_SECRET` — Meta app secret used to validate callbacks.
+- `META_WEBHOOK_VERIFY_TOKEN` — private random verification token also entered in Meta webhook setup.
+Webhook: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-provider-delivery-webhook?provider=meta_whatsapp`
+The approved WhatsApp template must have exactly four body placeholders in this order: player name, event title, event dates, and venue. Proactive call-ups use an approved template; the system does not assume free-form messages are permitted outside the customer-service window.
+
+### Twilio SMS secrets
+- `TWILIO_ACCOUNT_SID`
+- `TWILIO_AUTH_TOKEN`
+- `TWILIO_FROM_NUMBER` — SMS-capable sender enabled for the destination country.
+The sender automatically supplies this callback: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-provider-delivery-webhook?provider=twilio`.
+Twilio callbacks are validated with the Twilio request signature. Queued, sent, delivered, undelivered and failed statuses are recorded against the message SID.
+
+### Configure secrets safely
+Open [National Teams Edge Function Secrets](https://supabase.com/dashboard/project/bixmywzrxunoaukavndh/functions/secrets). Add only the values for providers you have configured. Do not place them in GitHub, public JavaScript, HTML, or player pages. Supabase Edge Functions read saved secrets at runtime; redeployment is not required after a secret is saved.
+
+### Operational sequence
+1. Verify the player's email or phone number with the player or authorised guardian and mark the contact record verified.
+2. Confirm the call-up and event details.
+3. In Player Communications, choose Email, WhatsApp or SMS and press **Send official call-up**.
+4. Confirm the action. The system records the communication and stores the provider message ID automatically.
+5. The provider webhook updates the receipt. “Sent” means the provider accepted the request; it does not prove the player received or read it.
+6. Use the secure player response link separately when the player must formally accept or decline.
 
 ## Important current boundaries
 
