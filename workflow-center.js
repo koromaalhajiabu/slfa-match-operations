@@ -78,12 +78,12 @@
     var p = await client.from("user_profiles").select("id,email,full_name,system_role,status").eq("id",user.id).maybeSingle();
     if (p.error) throw p.error;
     profile = p.data;
-    if (profile && profile.system_role === "DEVELOPER") role = "DEVELOPER";
-    else if (profile && profile.system_role === "SUPER_ADMIN") role = nt ? "NT_SYSTEM_ADMIN" : "FINANCE_ADMIN";
-    else {
+    if (profile && String(profile.status).toLowerCase() === "active" && profile.system_role === "DEVELOPER") role = "DEVELOPER";
+    else if (profile && String(profile.status).toLowerCase() === "active" && profile.system_role === "SUPER_ADMIN") role = nt ? "NT_SYSTEM_ADMIN" : "FINANCE_ADMIN";
+    else if (profile && String(profile.status).toLowerCase() === "active") {
       var a = await client.from("slfa_module_access").select("role_key,access_status").eq("user_id",user.id).eq("application_key",appKey).maybeSingle();
       if (a.error) throw a.error;
-      if (a.data && a.data.access_status === "ACTIVE" && profile && String(profile.status).toLowerCase() === "active") role = a.data.role_key;
+      if (a.data && a.data.access_status === "ACTIVE") role = a.data.role_key;
     }
     if (role && role !== "DEVELOPER") injectNav(); else removeNav();
     return true;
