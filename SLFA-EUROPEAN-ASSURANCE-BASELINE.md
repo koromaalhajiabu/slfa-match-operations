@@ -26,12 +26,15 @@ The two Supabase projects are deployed separately in the EU West (Ireland) regio
 ### Shared platform and database controls
 - The two applications use separate Supabase projects and separate databases.
 - Both projects are confirmed ACTIVE_HEALTHY in EU West (Ireland).
-- Row-level security is enabled on every inspected public application table.
+- Row-level security is enabled on every public application table: 26 of 26 National Teams tables and 30 of 30 Finance tables.
+- All public-schema foreign keys now have a supporting index; a catalog check found zero uncovered foreign keys in either database.
+- Redundant SELECT policies that repeated identical ALL-policy conditions were removed. Remaining multiple-permissive-policy notices are intentional: maker-checker update paths and the developer/self profile-read split.
 - User permissions are checked against server-side profile and active application-role records. The new role-check helper requires the account profile to be Active and the module grant to be ACTIVE.
 - Sensitive permissions are not granted solely because an account is the platform developer or a general system administrator.
 - Sensitive audit events now use allow-listed metadata payloads for new events; free-text clinical notes, safeguarding descriptions, travel-document references and evidence paths are not copied into newly generated audit payloads.
 - Historical audit rows written before this change may still contain full old/new JSON values. Their access is now restricted by table category and should remain subject to retention review.
 - No service-role key is required in the public frontend. Browser clients use publishable credentials and rely on RLS.
+- Current performance-advisor results: zero uncovered foreign keys; 41 National Teams and 37 Finance indexes are not yet used (expected on newly created, low-activity databases and retained pending production workload evidence). Remaining multiple-policy warnings are limited to intentional maker-checker/profile-read combinations (2 National Teams and 5 Finance findings).
 - Account invitations and access states remain separate for the two applications.
 
 ### National Teams Operations
@@ -53,7 +56,7 @@ The two Supabase projects are deployed separately in the EU West (Ireland) regio
 ## Outstanding work — required before institutional production acceptance
 
 ### Priority 0 — security, privacy and resilience
-1. Enable leaked-password protection for both Supabase Auth projects. Current security advisors still report this warning. This is a dashboard setting and has not been changed by the database migrations.
+1. Security advisors still report leaked-password protection disabled in both Auth projects. Supabase currently documents this feature as Pro plan and above; when either project is on the Free plan, it cannot be enabled until upgrade. Apply the strongest available minimum-length and character rules now, then enable the Have I Been Pwned check after a plan upgrade. This is an Auth setting, not a database migration.
 2. Require MFA for platform owner and privileged SLFA accounts; document recovery and break-glass procedures.
 3. Define the controller/processor relationship, lawful bases, purpose register, privacy notices, retention schedules, deletion/rectification procedures and cross-border processing terms. Obtain legal approval before entering real player, medical, safeguarding, passport or bank data.
 4. Assess whether a Data Protection Impact Assessment is required, especially for health, minors, safeguarding and other high-risk processing, where GDPR applies.
