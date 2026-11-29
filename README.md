@@ -4,6 +4,15 @@ Independent electronic match-operations workspace for the Sierra Leone Football 
 
 This repository is separate from the Koroma Leone Tech SME Business OS and the existing SLFA League App. It provides competition administration, electronic team sheets, official appointments, referee reports, match commissioner reports, incidents, report review and audit history.
 
+## Separate SLFA applications
+
+This GitHub Pages deployment also serves two independent application frontends, each connected to its own Supabase project and database:
+
+- [SLFA National Teams Operations Management](https://koromaalhajiabu.github.io/slfa-match-operations/national-teams/)
+- [SLFA Finance & Development Project Management](https://koromaalhajiabu.github.io/slfa-match-operations/finance-development/)
+
+Their databases are separate from this Match Operations database and from each other. Each application has its own publishable key, role model, RLS policies, invitation records and audit log. Initial administrator bootstrap instructions are in each application's directory.
+
 ## Ownership and authority
 
 The system deliberately separates technical ownership from SLFA operations.
