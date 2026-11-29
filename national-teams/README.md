@@ -2,23 +2,25 @@
 
 Separate frontend and Supabase project for SLFA national-team administration.
 
-- Public app path: https://koromaalhajiabu.github.io/slfa-match-operations/national-teams/
+- Public app: https://koromaalhajiabu.github.io/slfa-match-operations/national-teams/
 - Supabase project: https://supabase.com/dashboard/project/bixmywzrxunoaukavndh
-- Database: `bixmywzrxunoaukavndh` (independent of the League App and Finance application)
+- Database: `bixmywzrxunoaukavndh`, independent of the League App and Finance application.
 - Browser uses only the Supabase publishable key.
-- RLS and role policies remain the authorization boundary.
+- Database RLS is the authorization boundary.
 
-## First Super Admin setup
+## Koroma Leone Tech Platform Owner
 
-1. Open the app and register with the email address that should own initial administration.
+The protected developer identity is `koromaalhajiabu0@gmail.com`. It receives the `DEVELOPER` system role, full module access and access to all profiles, invitations, module permissions and audit records. This role is separate from SLFA's operational `NT_SYSTEM_ADMIN` role.
+
+1. Register in this app using `koromaalhajiabu0@gmail.com`.
 2. Verify the email if Supabase Auth requires it.
-3. In the Supabase SQL Editor for this project, run `bootstrap-admin.sql`, replacing the email with the exact registered email.
-4. Sign out and back in. The account should have `SUPER_ADMIN` system role and `NT_SYSTEM_ADMIN` module access.
+3. In this project's Supabase SQL Editor, run the contents of `bootstrap-admin.sql`.
+4. Sign out and sign back in. The header and all modules should identify the account as the Koroma Leone Tech Platform Owner.
 
-The SQL script is idempotent and only promotes the matching Auth user. Do not run it with an email that is not controlled by the intended administrator.
+The bootstrap script only promotes the exact developer email and is safe to re-run. It does not require sharing a password or API secret. Ordinary SLFA administrators cannot change the developer's system role through the application.
 
 ## Current scope
 
-Teams, player records, staff, camps/events, player call-ups, travel, medical clearance, restricted clinical notes, equipment inventory, staff invitations and audit history. RLS restricts each module by role. Clinical notes are only shown to medical-authorized users and remain protected by database policies.
+Teams, player records, staff, camps/events, player call-ups, travel, medical clearance, restricted clinical notes, equipment inventory, staff invitations and audit history. The Platform Owner has access to all modules. Medical records remain protected by database policies for ordinary operational users.
 
 This is an initial connected operational frontend. Complete role-by-role UAT, file upload/storage tests, invitation email delivery tests, backup/restore drills and independent security review before live SLFA deployment.
