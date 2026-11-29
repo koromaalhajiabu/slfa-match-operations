@@ -11,8 +11,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
-  cancel-in-progress: true
+  group: slfa-match-operations-pages
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -47,10 +47,7 @@ jobs:
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
-          name: slfa-match-operations-pages
           path: .
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: slfa-match-operations-pages
