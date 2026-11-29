@@ -94,13 +94,12 @@ Open [National Teams Edge Function Secrets](https://supabase.com/dashboard/proje
 5. The provider webhook updates the receipt. “Sent” means the provider accepted the request; it does not prove the player received or read it.
 6. Use the secure player response link separately when the player must formally accept or decline.
 
-## Important current boundaries
+## Operational limitations and safeguards
 
-- The player response portal is deployed and can be used after the GitHub Pages update is published.
-- The provider webhook receiver is deployed, but it will return a configuration error until the provider secrets are entered.
-- The current Communications Centre still opens the phone's email/WhatsApp/SMS application for manual sending. Resend and Meta Cloud API outbound sending are not wired into the screen yet.
-- Provider message IDs must currently be linked manually in the Communications Centre. Once linked, authenticated provider callbacks update the delivery receipt state.
-- SMS/Twilio delivery receipts are not implemented in this version.
-- Do not enter provider secrets, service-role keys or webhook signing secrets into GitHub, the browser configuration, this repository, or a player-facing page. Store them only in the Supabase Edge Function Secrets screen.
-- Test with a controlled test recipient and non-sensitive test call-up before using the workflow with real players.
+- Provider credentials, sender identities, approved WhatsApp template and webhook subscriptions must be configured before each channel can send.
+- No real outbound messages have been sent or end-to-end provider receipts verified during deployment.
+- A provider-accepted status is not proof of handset delivery or that a player read the message.
+- The secure player response link remains a separate step and must be sent to the player's verified contact.
+- Do not enter provider secrets, service-role keys or webhook signing secrets into GitHub, browser configuration, this repository, or a player-facing page. Store them only in Supabase Edge Function Secrets.
+- Test with a controlled test recipient and a non-sensitive test call-up before using the workflow with real players.
 
