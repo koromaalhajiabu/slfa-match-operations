@@ -503,7 +503,6 @@
         var update={request_status:status0};
         if(status0==="APPROVED"){if(!s||!s.value)throw new Error("Choose a quoted supplier.");update.supplier_id=s.value;}
         r=await client.from("finance_procurement_requests").update(update).eq("id",id);
-        if(!r.error){var ap=await client.from("finance_procurement_approvals").insert({request_id:id,decision:status0,comments:window.prompt("Decision note (optional)")||null,actor_id:user.id});if(ap.error)throw ap.error;}
       } else if(a==="issue-po")r=await client.from("finance_purchase_orders").update({status:"issued"}).eq("id",id);
       if(r&&r.error)throw r.error;
       await renderFinance("procurement");setNote("Procurement workflow updated.");
