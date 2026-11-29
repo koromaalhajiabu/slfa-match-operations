@@ -529,7 +529,7 @@
     html+='<div class="sw-panel"><h2>Payment requests</h2>'+table(["Purpose","Supplier","Amount","Status","Action"],payments.map(function(p){
       var a=[];
       if(roles(["FINANCE_ADMIN","ACCOUNTANT"])&&["draft","rejected"].indexOf(p.status)>=0&&p.requested_by===user.id)a.push('<button class="sw-btn" data-sw="submit-payment" data-id="'+p.id+'">Submit</button>');
-      if(roles(["FINANCE_ADMIN","EXECUTIVE_APPROVER"])&&["submitted","pending","pending_approval"].indexOf(p.status)>=0&&p.requested_by!==user.id)a.push('<button class="sw-btn" data-sw="approve-payment" data-id="'+p.id+'">Approve</button><button class="sw-btn warn" data-sw="reject-payment" data-id="'+p.id+'">Reject</button>');
+      if(roles(["EXECUTIVE_APPROVER"])&&["submitted","pending","pending_approval"].indexOf(p.status)>=0&&p.requested_by!==user.id)a.push('<button class="sw-btn" data-sw="approve-payment" data-id="'+p.id+'">Approve</button><button class="sw-btn warn" data-sw="reject-payment" data-id="'+p.id+'">Reject</button>');
       if(roles(["FINANCE_ADMIN","ACCOUNTANT"])&&p.status==="approved"&&p.requested_by!==user.id&&p.approved_by!==user.id)a.push('<button class="sw-btn" data-sw="pay-payment" data-id="'+p.id+'">Record payment</button>');
       if(p.status==="paid"&&!recons.some(function(x){return x.payment_request_id===p.id;})&&roles(["FINANCE_ADMIN","ACCOUNTANT"]))a.push('<button class="sw-btn" data-sw="reconcile" data-id="'+p.id+'">Submit reconciliation</button>');
       return '<tr><td>'+esc(p.purpose)+'</td><td>'+esc(supplier(p.supplier_id))+'</td><td>'+esc(money(p.amount,p.currency))+'</td><td>'+pill(p.status)+'</td><td><div class="sw-actions">'+a.join("")+'</div></td></tr>';
