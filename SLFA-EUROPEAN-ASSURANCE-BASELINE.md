@@ -37,6 +37,18 @@ The two Supabase projects are deployed separately in the EU West (Ireland) regio
 - Current performance-advisor results: zero uncovered foreign keys; 41 National Teams and 37 Finance indexes are not yet used (expected on newly created, low-activity databases and retained pending production workload evidence). Remaining multiple-policy warnings are limited to intentional maker-checker/profile-read combinations (2 National Teams and 5 Finance findings).
 - Account invitations and access states remain separate for the two applications.
 
+### Security, Access and Recovery Assurance Centre — added 29 November 2026
+- Each application now has its own slfa_access_reviews, slfa_recovery_exercises and slfa_security_events tables with RLS enabled. No assurance records are shared between the two databases.
+- Only active DEVELOPER and SUPER_ADMIN system identities can access the assurance tables or read the app-specific access roster. The roster RPC is SECURITY INVOKER, and profile-read access for assurance administrators is consolidated into one RLS policy.
+- Quarterly access-review snapshots record the subject, assigned role, profile/access state, cycle, decision and rationale. A reviewer cannot review their own access. Decisions are immutable once recorded; amend and revoke are governance recommendations and do not silently change application permissions.
+- Database triggers record allow-listed metadata for profile privilege/status changes, application role grants/updates/removals, invitations, access-review decisions and recovery-exercise submissions. Sensitive free text, email addresses, evidence paths and clinical content are not copied into the event metadata.
+- Security event details are immutable. Events follow open → acknowledged → resolved, and closure requires a resolution note.
+- Recovery exercises record backup verification, restore tests, disaster-recovery drills and incident-response exercises, including evidence references and target/measured RPO/RTO. Submission and verification are separate actions; the submitter cannot verify their own record.
+- The feature is an assurance register, not a real-time infrastructure monitoring service. Authentication failures, password-risk checks, Supabase service health, provider backup status and automated recovery are not fed into the page. These must be checked in Supabase project logs and provider settings.
+- The dashboard does not create backups, execute restores, prove a successful restoration, revoke user access automatically, or certify an external control framework. It records evidence supplied and independently checked by authorised users.
+- Verification after deployment: all 3 new tables have RLS enabled in each database; the access-roster function is SECURITY INVOKER; 5 metadata-capture triggers are installed per database. The Supabase security advisor now reports only the existing leaked-password-protection warning in each project.
+
+
 ### National Teams Operations
 - Clinical notes are restricted to an active NT_MEDICAL_OFFICER role.
 - Medical-clearance records are restricted to an active NT_MEDICAL_OFFICER role.
