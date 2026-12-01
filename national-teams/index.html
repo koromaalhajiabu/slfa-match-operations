@@ -57,7 +57,9 @@ input,select,textarea{width:100%;padding:12px 13px;border:1px solid #d5e0d9;bord
 (function(){
 'use strict';
 var cfg=window.SLFA_CONFIG||{},client=null,user=null,profile=null,role=null,rows=[],current='overview',editing=null,accessTargetUserId=null,managedProfiles=[],pendingInviteToken='',mfaFactorId='',mfaChallengeId='';
-var $=function(id){return document.getElementById(id)},esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};\nvar APP_URL=location.origin+location.pathname;\ntry{var inviteParam=new URLSearchParams(location.search).get('invite');if(inviteParam){pendingInviteToken=inviteParam;localStorage.setItem('nt_pending_staff_invitation',pendingInviteToken);history.replaceState({},document.title,location.pathname)}else pendingInviteToken=localStorage.getItem('nt_pending_staff_invitation')||'';}catch(inviteStorageError){pendingInviteToken='';}
+var $=function(id){return document.getElementById(id)},esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var APP_URL=location.origin+location.pathname;
+try{var inviteParam=new URLSearchParams(location.search).get('invite');if(inviteParam){pendingInviteToken=inviteParam;localStorage.setItem('nt_pending_staff_invitation',pendingInviteToken);history.replaceState({},document.title,location.pathname)}else pendingInviteToken=localStorage.getItem('nt_pending_staff_invitation')||'';}catch(inviteStorageError){pendingInviteToken='';}
 try {
   if (!window.supabase || typeof window.supabase.createClient !== "function") throw new Error("Supabase client library did not load. Check the internet connection and reload.");
   if (!cfg.url || !cfg.key) throw new Error("Supabase connection settings are missing for this application.");
