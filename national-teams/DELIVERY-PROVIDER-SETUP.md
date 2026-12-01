@@ -143,3 +143,5 @@ Failed sign-in telemetry stores a one-way hash of the normalized email rather th
 ### Email setup limitation
 
 The Resend API key and sender address are separate settings. Resend's temporary `onboarding@resend.dev` sender is suitable only for limited testing to the email address registered with Resend. It is not a production sender for invitations to other staff. For real SLFA staff onboarding, verify a domain you control in Resend, set `RESEND_FROM_EMAIL` to a sender on that domain, and keep the API key only in Supabase Edge Function Secrets. No production staff emails or complete end-to-end mailbox acceptance have been confirmed by this deployment.
+
+For legacy `SUPER_ADMIN` accounts, the application and server endpoints also require an AAL2 session before privileged administration. The protected Koroma Leone Tech `DEVELOPER` identity is retained as the recovery exception.
