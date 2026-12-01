@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="SLFA Teams"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SLFA National Teams Operations</title><style>
-:root{font-family:Inter,"Segoe UI",Roboto,system-ui,-apple-system,Arial,sans-serif;color:#14291f;background:#f3f8f5;--green:#087447;--deep:#073d2d;--line:#dce9e1;--muted:#64766c;--accent:#a6d96a;--surface:#fff;--shadow:0 12px 32px rgba(16,42,30,.07);--radius:18px;color-scheme:light}
+<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="SLFA Teams"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SLFA National Teams Operations</title><style>
+.invite-notice{margin:12px 0}.notice code{overflow-wrap:anywhere}\n:root{font-family:Inter,"Segoe UI",Roboto,system-ui,-apple-system,Arial,sans-serif;color:#14291f;background:#f3f8f5;--green:#087447;--deep:#073d2d;--line:#dce9e1;--muted:#64766c;--accent:#a6d96a;--surface:#fff;--shadow:0 12px 32px rgba(16,42,30,.07);--radius:18px;color-scheme:light}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 85% -10%,#e8f5ee 0,transparent 34%),#f3f8f5}button,input,select,textarea{font:inherit}button{cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #a6d96a;outline-offset:2px}.hidden{display:none!important}
 .auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 15% 15%,#e8f5ee,transparent 42%),radial-gradient(ellipse at 90% 90%,#fff,transparent 48%),#f3f8f5}
 .authbox{width:min(460px,100%);background:rgba(255,255,255,.94);backdrop-filter:blur(18px);padding:34px;border:1px solid rgba(255,255,255,.9);border-radius:26px;box-shadow:0 28px 80px rgba(16,42,30,.13)}
@@ -50,13 +50,13 @@ input,select,textarea{width:100%;padding:12px 13px;border:1px solid #d5e0d9;bord
   .panel,.card,.dialog{background-size:170px 170px,100% 100%,100% 100%}
 }
 </style><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="./icons/slfa-192.png"><link rel="apple-touch-icon" href="./icons/slfa-192.png"><meta name="theme-color" content="#0b3d2e"></head><body>
-<section id="auth" class="auth"><div class="authbox"><div class="brand"><span class="mark"><img src="./icons/slfa-192.png" alt="SLFA official crest"></span><span>National Teams Operations<br><small class="muted">Koroma Leone Tech</small></span></div><h1 id="authTitle">Secure sign in</h1><p class="muted">Official workspace for national team squads, events, player call-ups, medical clearances and logistics.</p><form id="authForm"><label>Email address</label><input id="email" type="email" required autocomplete="email"><label>Password</label><input id="password" type="password" required minlength="8" autocomplete="current-password"><label id="nameLabel" class="hidden">Full name</label><input id="fullName" class="hidden" autocomplete="name"><button class="btn primary full" id="authSubmit">Sign in</button></form><button id="toggleAuth" class="btn secondary full">Create account</button><p id="authMessage" class="muted"></p><p class="muted" style="font-size:12px">New accounts remain pending until an SLFA administrator approves access. Never share your password.</p></div></section>
+<section id="auth" class="auth"><div class="authbox"><div class="brand"><span class="mark"><img src="./icons/slfa-192.png" alt="SLFA official crest"></span><span>National Teams Operations<br><small class="muted">Koroma Leone Tech</small></span></div><h1 id="authTitle">Secure sign in</h1><p class="muted">Official workspace for national team squads, events, player call-ups, medical clearances and logistics.</p><form id="authForm"><label>Email address</label><input id="email" type="email" required autocomplete="email"><label>Password</label><input id="password" type="password" required minlength="8" autocomplete="current-password"><label id="nameLabel" class="hidden">Full name</label><input id="fullName" class="hidden" autocomplete="name"><button class="btn primary full" id="authSubmit">Sign in</button></form><button id="toggleAuth" class="btn secondary full">Create account</button><p id="authMessage" class="muted"></p><div id="invitationNotice"></div><p class="muted" style="font-size:12px">New accounts remain pending until an SLFA administrator approves access. Never share your password.</p></div></section>
 <section id="app" class="app hidden"><aside class="side"><div class="brand"><span class="mark"><img src="./icons/slfa-192.png" alt="SLFA official crest"></span><span>National Teams<br><small>OPERATIONS</small></span></div><nav class="nav" id="nav"></nav><div class="sidefoot">Secure SLFA workspace<br>Powered by Koroma Leone Tech</div></aside><main class="main"><header class="top"><strong id="pageTitle">Overview</strong><span><span id="userName"></span> · <button class="btn secondary" id="signOut">Sign out</button></span></header><div class="content"><div id="notice"></div><div id="view"></div></div></main></section><div id="modal" class="modal hidden"><div class="dialog"><div class="panelhead"><h2 id="modalTitle">Record</h2><button class="btn secondary" id="closeModal">Close</button></div><form id="recordForm"><div id="fields" class="formgrid"></div><div class="actionsrow"><button type="button" class="btn secondary" id="cancelModal">Cancel</button><button class="btn primary">Save record</button></div></form></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script><script src="./config.js"></script><script>
 (function(){
 'use strict';
-var cfg=window.SLFA_CONFIG||{},client=null,user=null,profile=null,role=null,rows=[],current='overview',editing=null,accessTargetUserId=null,managedProfiles=[];
-var $=function(id){return document.getElementById(id)},esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var cfg=window.SLFA_CONFIG||{},client=null,user=null,profile=null,role=null,rows=[],current='overview',editing=null,accessTargetUserId=null,managedProfiles=[],pendingInviteToken='',mfaFactorId='',mfaChallengeId='';
+var $=function(id){return document.getElementById(id)},esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};\nvar APP_URL=location.origin+location.pathname;\ntry{var inviteParam=new URLSearchParams(location.search).get('invite');if(inviteParam){pendingInviteToken=inviteParam;localStorage.setItem('nt_pending_staff_invitation',pendingInviteToken);history.replaceState({},document.title,location.pathname)}else pendingInviteToken=localStorage.getItem('nt_pending_staff_invitation')||'';}catch(inviteStorageError){pendingInviteToken='';}
 try {
   if (!window.supabase || typeof window.supabase.createClient !== "function") throw new Error("Supabase client library did not load. Check the internet connection and reload.");
   if (!cfg.url || !cfg.key) throw new Error("Supabase connection settings are missing for this application.");
@@ -107,39 +107,122 @@ NT_SAFEGUARDING_LEAD:['nt_safeguarding_cases']
 };
 var nav=[['nt_player_eligibility','Player Eligibility'],['nt_squads','Squads'],['nt_squad_members','Squad Members'],['nt_callup_responses','Call-up Responses'],['nt_travel_documents','Travel Documents'],['nt_performance_assessments','Performance'],['nt_equipment_transactions','Equipment Movements'],['nt_safeguarding_cases','Safeguarding (Restricted)'],['slfa_risk_register','Risk Register'],['slfa_compliance_obligations','Compliance'],['slfa_incidents','Incident Register'],['overview','Overview'],['platform','Developer Control Centre'],['nt_teams','National Teams'],['nt_players','Players'],['nt_staff','Team Staff'],['nt_events','Camps & Events'],['nt_callups','Call-ups'],['nt_travel_records','Travel'],['nt_medical_clearances','Medical Clearance'],['nt_equipment_items','Equipment'],['nt_medical_clinical_notes','Clinical Notes'],['access','Access Management'],['audit','Audit Trail']];
 function msg(s,bad){$('notice').innerHTML=s?'<div class="notice '+(bad?'error':'success')+'">'+esc(s)+'</div>':''}
+async function loadInvitationPreview(){
+ if(!pendingInviteToken||!client)return;
+ try{
+  var response=await fetch(cfg.url+'/functions/v1/nt-preview-staff-invitation',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({token:pendingInviteToken})});
+  var data=await response.json().catch(function(){return {}});
+  if(!response.ok||!data.ok)throw new Error(data.error||'This invitation link could not be verified.');
+  $('email').value=data.email;$('email').readOnly=true;
+  $('fullName').value=data.full_name||'';
+  $('invitationNotice').innerHTML='<div class="notice success"><strong>Valid staff invitation</strong><br>Invited email: '+esc(data.email)+'<br>Assigned role: '+esc(data.role_key)+'<br>Expires: '+esc(new Date(data.expires_at).toLocaleString())+'. Register or sign in using this email address.</div>';
+ }catch(error){
+  $('invitationNotice').innerHTML='<div class="notice error">'+esc(error.message||'Invitation verification failed.')+'</div>';
+ }
+}
+function recordAuthFailure(email,error){
+ var message=String(error&&error.message||'').toLowerCase(),code=message.indexOf('confirm')>=0?'email_not_confirmed':message.indexOf('rate')>=0?'rate_limited':message.indexOf('invalid login')>=0||message.indexOf('credentials')>=0?'invalid_credentials':'other';
+ fetch(cfg.url+'/functions/v1/nt-record-auth-event',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({event:'failure',email:email,failure_code:code})}).catch(function(){});
+}
+function recordAuthSuccess(accessToken){
+ if(!accessToken)return;
+ fetch(cfg.url+'/functions/v1/nt-record-auth-event',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({event:'success'})}).catch(function(){});
+}
+async function acceptPendingInvitation(accessToken){
+ if(!pendingInviteToken)return true;
+ var response=await fetch(cfg.url+'/functions/v1/nt-accept-staff-invitation',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({token:pendingInviteToken})});
+ var result=await response.json().catch(function(){return {}});
+ if(!response.ok||!result.ok)throw new Error(result.error||'The staff invitation could not be accepted.');
+ pendingInviteToken='';try{localStorage.removeItem('nt_pending_staff_invitation')}catch(e){}
+ $('invitationNotice').innerHTML='<div class="notice success">'+esc(result.message||'Invitation accepted.')+'</div>';
+ return true;
+}
 function authMode(signup){$('authTitle').textContent=signup?'Create your account':'Secure sign in';$('authSubmit').textContent=signup?'Register':'Sign in';$('nameLabel').classList.toggle('hidden',!signup);$('fullName').classList.toggle('hidden',!signup);$('fullName').required=signup;$('toggleAuth').textContent=signup?'Back to sign in':'Create account';$('authForm').dataset.mode=signup?'signup':'login'}
 bind('toggleAuth','click',function(){authMode($('authForm').dataset.mode!=='signup')});
-bind('authForm','submit',async function(e){e.preventDefault();if(!client){$('authMessage').textContent='Secure connection could not be initialized. Check the internet connection and reload this application.';return;}$('authMessage').textContent='Please wait…';var email=$('email').value.trim().toLowerCase(),password=$('password').value;if(this.dataset.mode==='signup'){var r=await client.auth.signUp({email:email,password:password,options:{data:{full_name:$('fullName').value.trim()}}});if(r.error){$('authMessage').textContent=r.error.message;return}$('authMessage').textContent='Registration submitted. Verify your email if requested. An administrator must grant access.'}else{var r=await client.auth.signInWithPassword({email:email,password:password});if(r.error){$('authMessage').textContent=r.error.message;return}await boot()}});
-bind('signOut','click',async function(){if(!client)return;await client.auth.signOut();location.reload()});
-async function boot(){
-  if(!client){var unavailable=$('authMessage');if(unavailable)unavailable.textContent='Secure connection could not be initialized. Check the internet connection and reload.';return;}
-  try {
-    var s=await client.auth.getSession();
-    if(s.error)throw s.error;
-    if(!s.data||!s.data.session){$('auth').classList.remove('hidden');$('app').classList.add('hidden');return;}
-    user=s.data.session.user;
-    var p=await client.from('user_profiles').select('*').eq('id',user.id).maybeSingle();
-    if(p.error)throw p.error;
-    profile=p.data;
-    var a=await client.from('slfa_module_access').select('role_key,access_status').eq('user_id',user.id).eq('application_key','NATIONAL_TEAMS').eq('access_status','ACTIVE').maybeSingle();
-    if(a.error)throw a.error;
-    role=a.data&&a.data.role_key;
-    if(profile&&profile.system_role==='DEVELOPER')role='DEVELOPER';
-    else if(!role&&profile&&profile.system_role==='SUPER_ADMIN')role='NT_SYSTEM_ADMIN';
-    $('auth').classList.add('hidden');$('app').classList.remove('hidden');
-    $('userName').textContent=role==='DEVELOPER'?'Koroma Leone Tech Platform Owner':(profile&&profile.full_name)||user.email;
-    if(!role){$('view').innerHTML='<div class="panel"><h2>Access pending</h2><p>Your account is registered, but no active National Teams role has been assigned. Contact the SLFA System Administrator.</p></div>';return;}
-    renderNav();
-    await show('overview');
-  } catch(error) {
-    console.error('[SLFA NATIONAL_TEAMS] Secure session check failed:',error);
-    $('auth').classList.remove('hidden');$('app').classList.add('hidden');
-    var message=$('authMessage');
-    if(message)message.textContent='Secure connection could not be established: '+(error&&error.message?error.message:'Check your internet connection and try again.');
-  }
+bind('authForm','submit',async function(e){
+ e.preventDefault();if(!client){$('authMessage').textContent='Secure connection could not be initialized. Check the internet connection and reload this application.';return;}
+ $('authMessage').textContent='Please wait…';var email=$('email').value.trim().toLowerCase(),password=$('password').value;
+ if(this.dataset.mode==='signup'){
+  var options={data:{full_name:$('fullName').value.trim()},emailRedirectTo:pendingInviteToken?APP_URL+'?invite='+encodeURIComponent(pendingInviteToken):APP_URL};
+  var r=await client.auth.signUp({email:email,password:password,options:options});
+  if(r.error){$('authMessage').textContent=r.error.message;return;}
+  if(r.data&&r.data.session&&pendingInviteToken){
+   try{await acceptPendingInvitation(r.data.session.access_token);recordAuthSuccess(r.data.session.access_token);await boot();}
+   catch(error){$('authMessage').textContent=error.message||'Invitation acceptance failed.';}
+  }else $('authMessage').textContent='Registration submitted. Verify your email using the link sent by Supabase. Return through the invitation link to activate your assigned National Teams role.';
+ }else{
+  var r=await client.auth.signInWithPassword({email:email,password:password});
+  if(r.error){recordAuthFailure(email,r.error);$('authMessage').textContent=r.error.message;return;}
+  var sessionResult=await client.auth.getSession();if(sessionResult.data&&sessionResult.data.session)recordAuthSuccess(sessionResult.data.session.access_token);
+  await boot();
+ }
+});
+bind('signOut','click',async function(){if(!client)return;await client.auth.signOut({scope:'local'});location.reload()});
+async function renderMfaGate(){
+ var factorsResult=await client.auth.mfa.listFactors();
+ if(factorsResult.error){$('view').innerHTML='<div class="panel"><h2>Additional verification required</h2><p>'+esc(factorsResult.error.message)+'</p></div>';return;}
+ var factors=(factorsResult.data&&factorsResult.data.totp||[]).filter(function(f){return f.status==='verified'});
+ if(factors.length){
+  mfaFactorId=factors[0].id;
+  var challenge=await client.auth.mfa.challenge({factorId:mfaFactorId});
+  if(challenge.error){$('view').innerHTML='<div class="panel"><h2>Additional verification required</h2><p>'+esc(challenge.error.message)+'</p></div>';return;}
+  mfaChallengeId=challenge.data.id;
+  $('view').innerHTML='<div class="panel"><h2>Verify your authenticator</h2><p>This role requires multi-factor authentication. Open your authenticator app and enter the current six-digit code.</p><label>Authenticator code</label><input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"><button class="btn primary full" id="verifyMfa">Verify and continue</button><p id="mfaMessage" class="muted"></p></div>';
+  bindMfaVerify();return;
+ }
+ $('view').innerHTML='<div class="panel"><h2>Set up multi-factor authentication</h2><p>National Teams System Administrators, medical officers and safeguarding leads must protect their accounts with an authenticator app before accessing operational records.</p><p>Use an authenticator such as Google Authenticator, Microsoft Authenticator or 1Password.</p><button class="btn primary" id="startMfa">Set up authenticator</button><p id="mfaMessage" class="muted"></p><div id="mfaSetup"></div></div>';
+ var start=$('startMfa');if(start)start.onclick=async function(){
+  start.disabled=true;start.textContent='Preparing…';
+  var enrolled=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'SLFA National Teams'});
+  if(enrolled.error){$('mfaMessage').textContent=enrolled.error.message;start.disabled=false;start.textContent='Retry setup';return;}
+  mfaFactorId=enrolled.data.id;
+  var qr=enrolled.data.totp.qr_code||'',src=qr.indexOf('data:')===0?qr:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(qr);
+  $('mfaSetup').innerHTML='<div class="dev-note">Scan this QR code with your authenticator app. If scanning is unavailable, enter the setup secret manually.</div><p><img alt="Authenticator setup QR code" style="width:220px;max-width:100%;display:block;margin:12px auto" src="'+src+'"></p><p><strong>Setup secret</strong></p><code style="display:block;overflow-wrap:anywhere;padding:12px;background:#f3f8f5;border-radius:9px">'+esc(enrolled.data.totp.secret)+'</code><label>Six-digit verification code</label><input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"><button class="btn primary full" id="verifyMfa">Verify and enable MFA</button>';
+  bindMfaVerify();
+ };
 }
+function bindMfaVerify(){
+ var verify=$('verifyMfa');if(!verify)return;
+ verify.onclick=async function(){
+  var code=String($('mfaCode').value||'').replace(/\\s/g,'');
+  if(!/^[0-9]{6}$/.test(code)){$('mfaMessage').textContent='Enter the six-digit code from your authenticator app.';return;}
+  verify.disabled=true;verify.textContent='Verifying…';
+  if(!mfaChallengeId){var ch=await client.auth.mfa.challenge({factorId:mfaFactorId});if(ch.error){$('mfaMessage').textContent=ch.error.message;verify.disabled=false;verify.textContent='Retry verification';return;}mfaChallengeId=ch.data.id;}
+  var checked=await client.auth.mfa.verify({factorId:mfaFactorId,challengeId:mfaChallengeId,code:code});
+  if(checked.error){$('mfaMessage').textContent=checked.error.message;verify.disabled=false;verify.textContent='Retry verification';mfaChallengeId='';return;}
+  await client.auth.refreshSession();mfaChallengeId='';await boot();
+ };
+}
+async function boot(){
+ if(!client){var unavailable=$('authMessage');if(unavailable)unavailable.textContent='Secure connection could not be initialized. Check the internet connection and reload.';return;}
+ try{
+  var s=await client.auth.getSession();if(s.error)throw s.error;
+  if(!s.data||!s.data.session){$('auth').classList.remove('hidden');$('app').classList.add('hidden');return;}
+  user=s.data.session.user;
+  if(pendingInviteToken)await acceptPendingInvitation(s.data.session.access_token);
+  var p=await client.from('user_profiles').select('*').eq('id',user.id).maybeSingle();if(p.error)throw p.error;profile=p.data;
+  if(profile&&profile.status==='Suspended'){$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('userName').textContent=user.email;$('view').innerHTML='<div class="panel"><h2>Account suspended</h2><p>Your National Teams access has been suspended. Contact the Platform Owner or SLFA System Administrator.</p></div>';renderNav();return;}
+  var a=await client.from('slfa_module_access').select('role_key,access_status').eq('user_id',user.id).eq('application_key','NATIONAL_TEAMS').eq('access_status','ACTIVE').maybeSingle();if(a.error)throw a.error;
+  role=a.data&&a.data.role_key;
+  if(profile&&profile.system_role==='DEVELOPER')role='DEVELOPER';else if(!role&&profile&&profile.system_role==='SUPER_ADMIN')role='NT_SYSTEM_ADMIN';
+  $('auth').classList.add('hidden');$('app').classList.remove('hidden');
+  $('userName').textContent=role==='DEVELOPER'?'Koroma Leone Tech Platform Owner':(profile&&profile.full_name)||user.email;
+  if(!role){$('view').innerHTML='<div class="panel"><h2>Access pending</h2><p>Your account is registered, but no active National Teams role has been assigned. Contact the SLFA System Administrator.</p></div>';return;}
+  if(['NT_SYSTEM_ADMIN','NT_MEDICAL_OFFICER','NT_SAFEGUARDING_LEAD'].indexOf(role)>=0){
+   var assurance=await client.auth.mfa.getAuthenticatorAssuranceLevel();
+   if(assurance.error)throw assurance.error;
+   if(!assurance.data||assurance.data.currentLevel!=='aal2'){await renderMfaGate();return;}
+  }
+  renderNav();await show('overview');
+ }catch(error){
+  console.error('[SLFA NATIONAL_TEAMS] Secure session check failed:',error);
+  $('auth').classList.remove('hidden');$('app').classList.add('hidden');
+  var message=$('authMessage');if(message)message.textContent=error&&error.message?error.message:'Secure connection could not be established. Check your internet connection and try again.';
+ }
+}
+
 function renderNav(){var items=nav.filter(function(n){return n[0]==='overview'||n[0]==='access'&&(role==='NT_SYSTEM_ADMIN'||role==='DEVELOPER')||n[0]==='audit'&&(role==='NT_SYSTEM_ADMIN'||role==='SUPER_ADMIN'||role==='DEVELOPER')||n[0]==='platform'&&role==='DEVELOPER'||defs[n[0]]&&(allowed[role]||[]).indexOf(n[0])>=0});$('nav').innerHTML=items.map(function(n){return '<button class="'+(current===n[0]?'active':'')+'" data-page="'+n[0]+'">'+n[1]+'</button>'}).join('');var navElement=$('nav');if(navElement)Array.prototype.forEach.call(navElement.querySelectorAll('button'),function(b){b.addEventListener('click',function(){show(b.dataset.page)})})}
-async function show(page){current=page;renderNav();$('pageTitle').textContent=page==='overview'?'Overview':page==='access'?'Access Management':page==='audit'?'Audit Trail':page==='platform'?'Developer Control Centre':(defs[page]||{}).label||page;msg('');if(page==='platform'){await renderDeveloperControl();return}if(page==='overview'){var counts=await Promise.all(Object.keys(defs).filter(function(t){return (allowed[role]||[]).indexOf(t)>=0}).map(function(t){return client.from(t).select('id',{count:'exact',head:true})}));var n=Object.keys(defs).filter(function(t){return (allowed[role]||[]).indexOf(t)>=0});$('view').innerHTML='<section class="app-hero"><div><small>Official SLFA workspace</small><h1>National Teams Operations</h1><p>Squad administration, player records, team staff, camp operations and national-team logistics in one secure workspace.</p></div><div class="app-hero-crest"><img src="./icons/slfa-192.png" alt="SLFA crest"></div></section><div class="grid"><div class="card kpi"><small>Operational modules</small><strong>'+n.length+'</strong></div><div class="card kpi"><small>Signed-in role</small><strong style="font-size:17px">'+esc(role==='DEVELOPER'?'KOROMA LEONE TECH PLATFORM OWNER':role.replaceAll('_',' '))+'</strong></div><div class="card kpi"><small>National teams</small><strong>'+((counts[n.indexOf('nt_teams')]||{}).count||0)+'</strong></div><div class="card kpi"><small>Players</small><strong>'+((counts[n.indexOf('nt_players')]||{}).count||0)+'</strong></div></div><div class="panel"><h2>Operations overview</h2><p class="muted">Manage squad records, team staff, camps, player call-ups, travel, medical clearances and equipment. Medical clinical notes are restricted to authorized medical personnel. All data changes are written to the database audit trail.</p></div>';return}if(page==='audit'){var r=await client.from('slfa_module_audit_log').select('*').eq('application_key','NATIONAL_TEAMS').order('created_at',{ascending:false}).limit(100);renderTable('slfa_module_audit_log',r.data||[],true);return}if(page==='access'){var r=await client.from('slfa_module_invitations').select('*').eq('application_key','NATIONAL_TEAMS').order('created_at',{ascending:false});if(r.error){msg(r.error.message,true);return}var attemptsResult=await client.from('slfa_invitation_delivery_attempts').select('invitation_id,delivery_status,attempted_at').eq('application_key','NATIONAL_TEAMS').order('attempted_at',{ascending:false}).limit(500);renderInvitations(r.data||[],attemptsResult.error?[]:(attemptsResult.data||[]),'nt-send-staff-invitation');if(attemptsResult.error)msg('Invitation list loaded, but delivery history is temporarily unavailable.',true);bind('newRecord','click',function(){openForm('slfa_module_invitations',[['email','Email','email'],['full_name','Full name','text'],['role_key','Role','select',(role==='DEVELOPER'?'NT_SYSTEM_ADMIN|NT_TEAM_MANAGER|NT_COACH|NT_MEDICAL_OFFICER|NT_LOGISTICS_OFFICER|NT_EQUIPMENT_OFFICER|NT_SAFEGUARDING_LEAD':'NT_TEAM_MANAGER|NT_COACH|NT_MEDICAL_OFFICER|NT_LOGISTICS_OFFICER|NT_EQUIPMENT_OFFICER|NT_SAFEGUARDING_LEAD')]])});return}var d=defs[page];if(!d)return;var res=await client.from(page).select('*').order('created_at',{ascending:false}).limit(150);if(res.error){msg(res.error.message,true);return}rows=res.data||[];renderTable(page,rows,false)}
+async function show(page){current=page;renderNav();$('pageTitle').textContent=page==='overview'?'Overview':page==='access'?'Access Management':page==='audit'?'Audit Trail':page==='platform'?'Developer Control Centre':(defs[page]||{}).label||page;msg('');if(page==='platform'){await renderDeveloperControl();return}if(page==='overview'){var counts=await Promise.all(Object.keys(defs).filter(function(t){return (allowed[role]||[]).indexOf(t)>=0}).map(function(t){return client.from(t).select('id',{count:'exact',head:true})}));var n=Object.keys(defs).filter(function(t){return (allowed[role]||[]).indexOf(t)>=0});$('view').innerHTML='<section class="app-hero"><div><small>Official SLFA workspace</small><h1>National Teams Operations</h1><p>Squad administration, player records, team staff, camp operations and national-team logistics in one secure workspace.</p></div><div class="app-hero-crest"><img src="./icons/slfa-192.png" alt="SLFA crest"></div></section><div class="grid"><div class="card kpi"><small>Operational modules</small><strong>'+n.length+'</strong></div><div class="card kpi"><small>Signed-in role</small><strong style="font-size:17px">'+esc(role==='DEVELOPER'?'KOROMA LEONE TECH PLATFORM OWNER':role.replaceAll('_',' '))+'</strong></div><div class="card kpi"><small>National teams</small><strong>'+((counts[n.indexOf('nt_teams')]||{}).count||0)+'</strong></div><div class="card kpi"><small>Players</small><strong>'+((counts[n.indexOf('nt_players')]||{}).count||0)+'</strong></div></div><div class="panel"><h2>Operations overview</h2><p class="muted">Manage squad records, team staff, camps, player call-ups, travel, medical clearances and equipment. Medical clinical notes are restricted to authorized medical personnel. All data changes are written to the database audit trail.</p></div>';return}if(page==='audit'){var r=await client.from('slfa_module_audit_log').select('*').eq('application_key','NATIONAL_TEAMS').order('created_at',{ascending:false}).limit(100);renderTable('slfa_module_audit_log',r.data||[],true);return}if(page==='access'){var r=await client.from('slfa_module_invitations').select('*').eq('application_key','NATIONAL_TEAMS').order('created_at',{ascending:false});if(r.error){msg(r.error.message,true);return}var attemptsResult=await client.from('slfa_invitation_delivery_attempts').select('invitation_id,delivery_status,attempted_at').eq('application_key','NATIONAL_TEAMS').order('attempted_at',{ascending:false}).limit(500);var profilesResult=await client.from('user_profiles').select('id,email,full_name,status,last_login_at').order('created_at',{ascending:false}).limit(500);var accessResult=await client.from('slfa_module_access').select('user_id,role_key,access_status').eq('application_key','NATIONAL_TEAMS').limit(500);var failuresResult=await client.from('nt_auth_login_failures').select('id,failure_code,attempted_at').order('attempted_at',{ascending:false}).limit(20);if(profilesResult.error||accessResult.error){msg('Could not load staff access directory: '+(profilesResult.error||accessResult.error).message,true);return}renderInvitations(r.data||[],attemptsResult.error?[]:(attemptsResult.data||[]),'nt-send-staff-invitation',profilesResult.data||[],accessResult.data||[],failuresResult.error?[]:(failuresResult.data||[]));if(attemptsResult.error)msg('Invitation list loaded, but delivery history is temporarily unavailable.',true);bind('newRecord','click',function(){openForm('slfa_module_invitations',[['email','Email','email'],['full_name','Full name','text'],['role_key','Role','select',(role==='DEVELOPER'?'NT_SYSTEM_ADMIN|NT_TEAM_MANAGER|NT_COACH|NT_MEDICAL_OFFICER|NT_LOGISTICS_OFFICER|NT_EQUIPMENT_OFFICER|NT_SAFEGUARDING_LEAD':'NT_TEAM_MANAGER|NT_COACH|NT_MEDICAL_OFFICER|NT_LOGISTICS_OFFICER|NT_EQUIPMENT_OFFICER|NT_SAFEGUARDING_LEAD')]])});return}var d=defs[page];if(!d)return;var res=await client.from(page).select('*').order('created_at',{ascending:false}).limit(150);if(res.error){msg(res.error.message,true);return}rows=res.data||[];renderTable(page,rows,false)}
 async function renderDeveloperControl(){
  if(role!=='DEVELOPER'){msg('Developer access is required for this control centre.',true);return}
  const [profilesResult,accessResult,inviteResult]=await Promise.all([
@@ -172,38 +255,54 @@ async function renderDeveloperControl(){
  var inviteButton=$('devOpenInvites');if(inviteButton)inviteButton.onclick=function(){show('access')};
 }
 
-function renderInvitations(data,attempts,functionName){
- var latest={};
- (attempts||[]).forEach(function(a){if(!latest[a.invitation_id])latest[a.invitation_id]=a;});
- var rows=(data||[]).map(function(v){
+function renderInvitations(data,attempts,functionName,profiles,accesses,failures){
+ var latest={};(attempts||[]).forEach(function(a){if(!latest[a.invitation_id])latest[a.invitation_id]=a;});
+ var accessByUser={};(accesses||[]).forEach(function(a){accessByUser[a.user_id]=a;});
+ var staffRows=(profiles||[]).filter(function(p){return !!accessByUser[p.id]}).map(function(p){
+  var a=accessByUser[p.id],status=String(a.access_status||'').toUpperCase(),protectedAdmin= a.role_key==='NT_SYSTEM_ADMIN'&&role!=='DEVELOPER';
+  var actions=status==='ACTIVE'?'<button type="button" class="btn secondary" data-staff-action="suspend" data-user="'+esc(p.id)+'" '+(protectedAdmin?'disabled':'')+'>Suspend</button> <button type="button" class="btn secondary" data-staff-action="revoke" data-user="'+esc(p.id)+'" '+(protectedAdmin?'disabled':'')+'>Revoke</button>':status==='SUSPENDED'?'<button type="button" class="btn secondary" data-staff-action="activate" data-user="'+esc(p.id)+'">Reactivate</button> <button type="button" class="btn secondary" data-staff-action="revoke" data-user="'+esc(p.id)+'" '+(protectedAdmin?'disabled':'')+'>Revoke</button>':'<span class="muted">Revoked — new invitation required</span>';
+  return '<tr><td>'+esc(p.full_name||'Unnamed account')+'<div class="dev-sub">'+esc(p.email)+'</div></td><td>'+esc(a.role_key)+'</td><td>'+esc(status)+' / '+esc(p.status)+'</td><td>'+esc(p.last_login_at?new Date(p.last_login_at).toLocaleString():'No recorded login')+'</td><td class="actions">'+actions+'</td></tr>';
+ }).join('');
+ var invitationRows=(data||[]).map(function(v){
   var status=String(v.invitation_status||'').toUpperCase(),a=latest[v.id]||null;
   var delivery=a?String(a.delivery_status||'initiated'):'not_sent';
   var deliveryLabel=delivery==='delivered'?'Delivered':delivery==='sent'?'Sent — awaiting receipt':delivery==='delivery_delayed'?'Delivery delayed':delivery==='bounced'?'Bounced':delivery==='complained'?'Complaint':delivery==='failed'?'Failed':delivery==='initiated'?'Sending':'Not sent';
-  var action=status==='PENDING'?'<button type="button" class="btn secondary" data-send-invitation="'+esc(v.id)+'">'+(a?'Resend invitation email':'Send invitation email')+'</button>':'<span class="muted">Invitation accepted</span>';
-  return '<tr><td>'+esc(v.full_name)+'</td><td>'+esc(v.email)+'</td><td>'+esc(v.role_key)+'</td><td>'+esc(status)+'</td><td>'+esc(deliveryLabel)+'</td><td>'+esc(a?new Date(a.attempted_at).toLocaleString():'—')+'</td><td class="actions">'+action+'</td></tr>';
+  var expires=v.expires_at?new Date(v.expires_at):null,expiryLabel=expires?(expires.getTime()<Date.now()?'Expired':expires.toLocaleString()):'Link not issued';
+  var action=status==='PENDING'?'<button type="button" class="btn secondary" data-send-invitation="'+esc(v.id)+'">'+(a?'Resend secure invitation':'Send invitation email')+'</button> <button type="button" class="btn secondary" data-cancel-invitation="'+esc(v.id)+'">Cancel</button>':'<span class="muted">'+(status==='ACCEPTED'?'Accepted':'Closed')+'</span>';
+  return '<tr><td>'+esc(v.full_name)+'</td><td>'+esc(v.email)+'</td><td>'+esc(v.role_key)+'</td><td>'+esc(status)+'</td><td>'+esc(expiryLabel)+'</td><td>'+esc(deliveryLabel)+'</td><td>'+esc(a?new Date(a.attempted_at).toLocaleString():'—')+'</td><td class="actions">'+action+'</td></tr>';
  }).join('');
- $('view').innerHTML='<div class="panel"><div class="panelhead"><h2>Staff invitations</h2><button class="btn primary" id="newRecord">Invite staff</button></div><div class="dev-note">Send an invitation email directly through Resend. Staff must register with the exact invited email address. A pending invitation is matched to their account before the assigned role is activated. The resend action is available until the invitation is accepted.</div>'+(rows?'<div class="tablewrap"><table><thead><tr><th>Full name</th><th>Email</th><th>Role</th><th>Invitation</th><th>Email status</th><th>Last attempt</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty">No staff invitations have been created yet.</div>')+'</div>';
+ var failureRows=(failures||[]).map(function(f){return '<tr><td>'+esc(f.failure_code)+'</td><td>'+esc(new Date(f.attempted_at).toLocaleString())+'</td></tr>'}).join('');
+ $('view').innerHTML=
+ '<div class="panel"><div class="panelhead"><div><h2>Staff access directory</h2><small class="muted">Suspend, reactivate or permanently revoke National Teams application access.</small></div></div>'+
+ (staffRows?'<div class="tablewrap"><table><thead><tr><th>Account</th><th>Assigned role</th><th>Access state</th><th>Last login</th><th>Actions</th></tr></thead><tbody>'+staffRows+'</tbody></table></div>':'<div class="empty">No activated National Teams staff accounts yet.</div>')+'</div>'+
+ '<div class="panel"><div class="panelhead"><div><h2>Staff invitations</h2><small class="muted">Single-use links expire seven days after each successful send.</small></div><button class="btn primary" id="newRecord">Invite staff</button></div><div class="dev-note">Staff must open their individual invitation link, register or sign in using the exact invited email address, and verify ownership of that email. Role activation occurs only after the one-time invitation is accepted.</div>'+
+ (invitationRows?'<div class="tablewrap"><table><thead><tr><th>Full name</th><th>Email</th><th>Role</th><th>Invitation</th><th>Link expiry</th><th>Email status</th><th>Last attempt</th><th>Actions</th></tr></thead><tbody>'+invitationRows+'</tbody></table></div>':'<div class="empty">No staff invitations have been created yet.</div>')+'</div>'+
+ '<div class="panel"><div class="panelhead"><h2>Recent failed sign-in attempts</h2><span class="dev-badge">'+(failures||[]).length+' recent events</span></div>'+
+ (failureRows?'<div class="tablewrap"><table><thead><tr><th>Failure category</th><th>Attempt time</th></tr></thead><tbody>'+failureRows+'</tbody></table></div>':'<div class="empty">No failed sign-in events have been recorded recently.</div>')+'</div>';
  Array.prototype.forEach.call($('view').querySelectorAll('[data-send-invitation]'),function(button){
   button.addEventListener('click',async function(){
    var original=button.textContent;button.disabled=true;button.textContent='Sending…';
-   try{
-    var sessionResult=await client.auth.getSession();
-    if(sessionResult.error||!sessionResult.data||!sessionResult.data.session)throw new Error('Your session has expired. Sign in again.');
-    var response=await fetch(cfg.url+'/functions/v1/'+functionName,{
-     method:'POST',
-     headers:{apikey:cfg.key,Authorization:'Bearer '+sessionResult.data.session.access_token,'Content-Type':'application/json'},
-     body:JSON.stringify({invitation_id:button.dataset.sendInvitation})
-    });
-    var result=await response.json().catch(function(){return {};});
-    if(!response.ok||!result.ok)throw new Error(result.error||'The invitation email could not be sent.');
-    await show('access');
-    msg('Resend accepted the invitation email. Delivery status will update when the signed receipt arrives.');
-   }catch(error){
-    button.disabled=false;button.textContent=original;
-    msg(error&&error.message?error.message:'Invitation email failed.',true);
-   }
+   try{var sessionResult=await client.auth.getSession();if(sessionResult.error||!sessionResult.data||!sessionResult.data.session)throw new Error('Your session has expired. Sign in again.');
+    var response=await fetch(cfg.url+'/functions/v1/'+functionName,{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+sessionResult.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({invitation_id:button.dataset.sendInvitation})});
+    var result=await response.json().catch(function(){return {};});if(!response.ok||!result.ok)throw new Error(result.error||'The invitation email could not be sent.');
+    await show('access');msg('A new single-use invitation link was issued. It expires in seven days.'); 
+   }catch(error){button.disabled=false;button.textContent=original;msg(error&&error.message?error.message:'Invitation email failed.',true);}
   });
  });
+ Array.prototype.forEach.call($('view').querySelectorAll('[data-cancel-invitation]'),function(button){
+  button.onclick=async function(){if(!confirm('Cancel this invitation? Its link will stop working immediately.'))return;await runStaffManagement('cancel_invitation',{invitation_id:button.dataset.cancelInvitation});};
+ });
+ Array.prototype.forEach.call($('view').querySelectorAll('[data-staff-action]'),function(button){
+  button.onclick=async function(){var action=button.dataset.staffAction,verb=action==='activate'?'reactivate':action; if(!confirm('Confirm '+verb+' access for this staff member?'))return;await runStaffManagement(action,{user_id:button.dataset.user});};
+ });
+}
+async function runStaffManagement(action,payload){
+ try{
+  var session=await client.auth.getSession();if(!session.data||!session.data.session)throw new Error('Your session has expired. Sign in again.');
+  var response=await fetch(cfg.url+'/functions/v1/nt-manage-staff-access',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:action},payload||{}))});
+  var result=await response.json().catch(function(){return {};});if(!response.ok||!result.ok)throw new Error(result.error||'Staff access change failed.');
+  await show('access');msg(result.warning||result.message||'Staff access updated.');
+ }catch(error){msg(error&&error.message?error.message:'Staff access change failed.',true);}
 }
 
 function tableHtml(table,data,readonly){if(!data.length)return '<div class="empty">No records have been added yet.</div>';var cols=Object.keys(data[0]).filter(function(k){return !['updated_at','created_at','created_by','updated_by','selected_by','reviewed_by'].includes(k)}).slice(0,7);return '<div class="tablewrap"><table><thead><tr>'+cols.map(function(c){return '<th>'+esc(c.replaceAll('_',' '))+'</th>'}).join('')+'<th>Actions</th></tr></thead><tbody>'+data.map(function(row){return '<tr>'+cols.map(function(c){var v=row[c];return '<td>'+esc(typeof v==='boolean'?(v?'Yes':'No'):v)+'</td>'}).join('')+'<td class="actions">'+(row.photo_path?'<button class="btn secondary" data-photo="'+esc(row.photo_path)+'">View photo</button> ':'')+(readonly?'': '<button class="btn secondary" data-edit="'+esc(row.id)+'">Edit</button> <button class="btn secondary" data-del="'+esc(row.id)+'">Delete</button>')+'</td></tr>'}).join('')+'</tbody></table></div>'}
@@ -211,7 +310,7 @@ function renderTable(table,data,readonly){var d=defs[table];$('view').innerHTML=
 function openForm(table,fields,row){editing=row||null;$('modalTitle').textContent=table==='slfa_module_access'?'Manage application access':(row?'Edit ':'Add ')+(defs[table]?defs[table].label:'staff invitation');$('fields').innerHTML=fields.map(function(f){var v=row?row[f[0]]:'';if(f[2]==='file')return '<label>'+f[1]+'<input name="'+f[0]+'" type="file" accept="image/jpeg,image/png,image/webp"><small class="muted">Maximum 5 MB. Stored in restricted SLFA storage.</small>'+(v?'<small class="muted">Existing photo is stored.</small>':'')+'</label>';if(f[2]==='checkbox')return '<label>'+f[1]+'<input name="'+f[0]+'" type="checkbox" '+(v?'checked':'')+'></label>';if(f[2]==='select')return '<label>'+f[1]+'<select name="'+f[0]+'">'+f[3].split('|').map(function(x){return '<option '+(x===v?'selected':'')+'>'+x+'</option>'}).join('')+'</select></label>';if(f[2]==='textarea')return '<label>'+f[1]+'<textarea name="'+f[0]+'">'+esc(v)+'</textarea></label>';return '<label>'+f[1]+'<input name="'+f[0]+'" type="'+f[2]+'" value="'+esc(v)+'" '+(f[0]==='email'?'required autocomplete="email"':'')+'></label>'}).join('');$('modal').classList.remove('hidden');$('recordForm').dataset.table=table;$('recordForm').dataset.fields=JSON.stringify(fields)}
 ['closeModal','cancelModal'].forEach(function(id){bind(id,'click',function(){var modal=$('modal');if(modal)modal.classList.add('hidden')})});
 bind('recordForm','submit',async function(e){e.preventDefault();if(!client){msg('Secure connection is unavailable. Reconnect and try again.',true);return;}var table=this.dataset.table,fields=JSON.parse(this.dataset.fields),obj={};fields.forEach(function(f){var el=$('fields').querySelector('[name="'+f[0]+'"]');if(f[2]==='file'){}else if(f[2]==='checkbox')obj[f[0]]=el.checked;else if(el.value!=='')obj[f[0]]=f[2]==='number'?Number(el.value):el.value});if(table==='slfa_module_invitations'){obj.email=String(obj.email||'').trim().toLowerCase();if(!obj.email||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(obj.email)){msg('Enter a valid staff email address before saving the invitation.',true);return;}}var photoField=fields.find(function(f){return f[2]==='file'});if(photoField){var photoInput=$('fields').querySelector('[name="'+photoField[0]+'"]'),photo=photoInput&&photoInput.files&&photoInput.files[0];if(photo){if(table==='nt_players'&&(obj.photo_consent_status!=='granted'||!obj.photo_consent_date||!obj.photo_consent_authority)){msg('Player photo upload requires recorded consent, consent date and the name/authority of the player or parent/guardian. For minors, record parent/guardian consent.',true);return}if(!['image/jpeg','image/png','image/webp'].includes(photo.type)||photo.size>5242880){msg('Choose a JPG, PNG or WebP image no larger than 5 MB.',true);return}var folder=table==='nt_players'?'players':table==='nt_staff'?'staff':table==='nt_teams'?'teams':table==='nt_events'?'events':'equipment';var safeName=photo.name.replace(/[^a-zA-Z0-9._-]/g,'_');var photoPath=folder+'/'+user.id+'/'+Date.now()+'-'+safeName;var uploaded=await client.storage.from('nt-private-photos').upload(photoPath,photo,{contentType:photo.type,cacheControl:'3600',upsert:false});if(uploaded.error){msg('Photo upload failed: '+uploaded.error.message,true);return}obj.photo_path=photoPath}}if(table==='slfa_module_invitations'){obj.application_key='NATIONAL_TEAMS';obj.invited_by=user.id}else{if(['nt_teams','nt_players','nt_staff','nt_events','nt_equipment_items'].includes(table)&&!editing)obj.created_by=user.id;if(table==='nt_medical_clinical_notes'){obj.created_by=user.id;obj.updated_by=user.id}if(table==='nt_medical_clearances'){obj.reviewed_by=user.id;obj.reviewed_at=new Date().toISOString()}if(table==='nt_callups')obj.selected_by=user.id;if(table==='nt_travel_records')obj.created_by=user.id}var q;if(table==='slfa_module_access'){if(role!=='DEVELOPER'||!accessTargetUserId){msg('Developer access is required to manage application roles.',true);return}var target=managedProfiles.find(function(p){return p.id===accessTargetUserId});if(!target||target.system_role==='DEVELOPER'||target.system_role==='SUPER_ADMIN'){msg('Protected system accounts cannot be changed here.',true);return}obj.user_id=accessTargetUserId;obj.application_key='NATIONAL_TEAMS';if(editing)q=client.from(table).update(obj).eq('id',editing.id);else{obj.assigned_by=user.id;q=client.from(table).insert(obj)}}else q=editing?client.from(table).update(obj).eq('id',editing.id):client.from(table).insert(obj);var r=await q;if(r.error){msg(r.error.message,true);return}$('modal').classList.add('hidden');if(table==='slfa_module_access'){accessTargetUserId=null;editing=null;await show('platform');msg('Application access has been updated.')}else show(table)});
-authMode(false);if(client){client.auth.onAuthStateChange(function(event){if(event==='SIGNED_IN')boot()});boot();}else{var startupStatus=$('authMessage');if(startupStatus)startupStatus.textContent='Secure connection could not be initialized. Confirm internet access, then reload the page.';var submitButton=$('authSubmit');if(submitButton)submitButton.disabled=true;}window.addEventListener('online',function(){if(client)boot()});
+authMode(false);if(client){loadInvitationPreview();client.auth.onAuthStateChange(function(event){if(event==='SIGNED_IN')setTimeout(function(){var sessionPromise=client.auth.getSession();sessionPromise.then(function(s){if(s.data&&s.data.session)recordAuthSuccess(s.data.session.access_token);boot();});},0)});boot();}else{var startupStatus=$('authMessage');if(startupStatus)startupStatus.textContent='Secure connection could not be initialized. Confirm internet access, then reload the page.';var submitButton=$('authSubmit');if(submitButton)submitButton.disabled=true;}window.addEventListener('online',function(){if(client)boot()});
 })();
 </script><button type="button" data-pwa-install hidden style="position:fixed;right:16px;bottom:16px;z-index:20;border:0;border-radius:999px;padding:13px 18px;background:#0b3d2e;color:white;font-weight:800;box-shadow:0 5px 22px #0003">＋ Install SLFA Teams</button><script>
 (()=>{let deferred=null;const buttons=[...document.querySelectorAll('[data-pwa-install]')];function show(){buttons.forEach(b=>b.hidden=!deferred)}window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;show()});buttons.forEach(b=>b.addEventListener('click',async()=>{if(!deferred){alert('To install, open Chrome menu ⋮ and choose Install app or Add to Home screen.');return}deferred.prompt();await deferred.userChoice;deferred=null;show()}));window.addEventListener('appinstalled',()=>{deferred=null;show()});if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(e=>console.error('PWA service worker:',e)))} })();
