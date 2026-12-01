@@ -4,7 +4,7 @@
   var cfg = nt ? window.SLFA_CONFIG : window.SLFA_FINANCE_CONFIG;
   var client = window.__SLFA_ASSURANCE_CLIENT__ || (window.supabase && cfg ? window.supabase.createClient(cfg.url, cfg.key) : null);
   var nav = document.getElementById("nav"), root = document.getElementById("view");
-  var role = null, user = null, profile = null, data = {}, busy = false;
+  var role = null, user = null, profile = null, data = {}, busy = false, currentView = null, notificationChannel = null, notificationChannelUid = null;
   var appKey = nt ? "NATIONAL_TEAMS" : "FINANCE";
   if (!client || !nav || !root || !cfg) return;
 
@@ -57,15 +57,45 @@
     document.head.appendChild(s);
   }
   function injectNav() {
-    if (!role || !nav.querySelector('[data-page="workflow-centre"]')) {
-      if (!role) return;
+    if (!role) return;
+    if (nt && ['DEVELOPER','NT_SYSTEM_ADMIN'].indexOf(role) >= 0 &&
+        !nav.querySelector('[data-page="broadcast-centre"]')) {
+      var bc = document.createElement("button");
+      bc.type = "button"; bc.dataset.page = "broadcast-centre"; bc.textContent = "Broadcast Centre";
+      bc.addEventListener("click", openBroadcastCentre); nav.appendChild(bc);
+    }
+    if (role !== "DEVELOPER" && !nav.querySelector('[data-page="workflow-centre"]')) {
       var b = document.createElement("button");
       b.type = "button"; b.dataset.page = "workflow-centre"; b.textContent = "Operations Workflow";
       b.addEventListener("click", openCentre); nav.appendChild(b);
     }
   }
   function removeNav() {
-    var b = nav.querySelector('[data-page="workflow-centre"]'); if (b) b.remove();
+    ['workflow-centre','broadcast-centre'].forEach(function (key) {
+      var b = nav.querySelector('[data-page="'+key+'"]'); if (b) b.remove();
+    });
+  }
+  function clearNtNotificationRealtime() {
+    if (notificationChannel) {
+      try { client.removeChannel(notificationChannel); } catch (_) {}
+      notificationChannel = null;
+      notificationChannelUid = null;
+    }
+  }
+  function ensureNtNotificationRealtime() {
+    if (!nt || !user || !role || !client.channel) return;
+    if (notificationChannel && notificationChannelUid === user.id) return;
+    clearNtNotificationRealtime();
+    notificationChannelUid = user.id;
+    notificationChannel = client.channel('nt-slfa-notifications-'+user.id)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'slfa_notifications',
+        filter: 'recipient_id=eq.'+user.id
+      }, function () {
+        if (currentView === 'alerts') renderAlerts();
+      }).subscribe();
   }
   var navObserver = new MutationObserver(function () { injectNav(); });
   navObserver.observe(nav,{childList:true});
@@ -74,7 +104,7 @@
     var s = await client.auth.getSession();
     user = s.data && s.data.session && s.data.session.user;
     role = null; profile = null;
-    if (!user) { removeNav(); return false; }
+    if (!user) { removeNav(); clearNtNotificationRealtime(); return false; }
     var p = await client.from("user_profiles").select("id,email,full_name,system_role,status").eq("id",user.id).maybeSingle();
     if (p.error) throw p.error;
     profile = p.data;
@@ -85,7 +115,9 @@
       if (a.error) throw a.error;
       if (a.data && a.data.access_status === "ACTIVE") role = a.data.role_key;
     }
-    if (role && role !== "DEVELOPER") injectNav(); else removeNav();
+    if (role) injectNav(); else removeNav();
+    if (nt && role) ensureNtNotificationRealtime();
+    else if (!nt || !role) clearNtNotificationRealtime();
     return true;
   }
   async function fetchRows(table,columns,order) {
@@ -141,6 +173,7 @@
     window.location.assign(result.data.signedUrl);
   }
   function shell(title,desc,tab,tabs) {
+    currentView = tab || null;
     css();
     document.getElementById("pageTitle").textContent = "Operations Workflow";
     root.innerHTML = '<div id="slfaWorkflow"><div class="sw-hero"><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div><div id="swNote"></div><div class="sw-tabs">'+tabs.map(function(t){return '<button type="button" data-swtab="'+t[0]+'" class="'+(tab===t[0]?"active":"")+'">'+esc(t[1])+'</button>';}).join("")+'</div><div id="swBody"></div></div>';
@@ -191,6 +224,7 @@
   function squad(id) { var x=(data.nt_squads||[]).find(function(r){return r.id===id;});return x?x.name:short(id); }
   async function renderNT(tab) {
     tab = tab || "overview";
+    currentView = tab;
     var ntTabs=[["overview","Overview"],["squads","Squads"],["callups","Call-ups"],["history","History"],["alerts","Alerts"]]; if(role==="NT_SYSTEM_ADMIN") ntTabs.splice(3,0,["eligibility","Eligibility"]); if(role==="NT_MEDICAL_OFFICER") ntTabs.splice(3,0,["medical","Medical clearance"]); if(roles(["NT_SYSTEM_ADMIN","NT_LOGISTICS_OFFICER"])) ntTabs.splice(3,0,["travel","Travel readiness"]); shell("National Teams readiness workflow","Prepare event-specific squads, verify player eligibility, record call-up responses and track independent approvals. Medical and safeguarding content remains limited to its designated roles.",tab,ntTabs);
     body('<div class="sw-empty">Loading national-team records…</div>');
     await loadNT();
@@ -452,6 +486,7 @@
   function paymentPurpose(id){var x=(data.finance_payment_requests||[]).find(function(y){return y.id===id;});return x?x.purpose:short(id);}
   async function renderFinance(tab) {
     tab=tab||"overview";
+    currentView = tab;
     shell("Finance and development control workflow","Follow procurement requests, quotations, purchase orders, delivery receipts, invoice verification, payment execution and independent reconciliation.",tab,[["overview","Overview"],["procurement","Procurement"],["payments","Invoices & Payments"],["budgets","Budgets"],["history","Workflow history"],["alerts","Alerts"]]);
     body('<div class="sw-empty">Loading finance records…</div>');
     await loadFinance();
@@ -661,27 +696,171 @@
       (roles(["FINANCE_ADMIN","PROCUREMENT_OFFICER","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"]) ? '<div class="sw-panel"><h2>Procurement approval decisions</h2><p class="sw-sub">Decision records are written by a database trigger in the same transaction as the approval or rejection.</p>'+table(["Request","Decision","Decision note","Actor","Time"],(data.finance_procurement_approvals||[]).map(function(x){return '<tr><td>'+esc(requestRef(x.request_id))+'</td><td>'+pill(x.decision)+'</td><td>'+esc(x.comments||"—")+'</td><td>'+esc(short(x.actor_id))+'</td><td>'+esc(dt(x.occurred_at))+'</td></tr>';}))+'</div>' : '')+
       (roles(["FINANCE_ADMIN","INTERNAL_AUDITOR","EXECUTIVE_APPROVER"]) ? '<div class="sw-panel"><h2>Financial workflow audit register</h2><p class="sw-sub">Metadata-only, database-generated record of status changes and receipts. Evidence documents and free-text justifications are not copied here.</p>'+table(["Entity","Record","Event","From","To","Actor","Time"],(data.finance_workflow_audit||[]).map(function(x){return '<tr><td>'+esc(x.entity_type)+'</td><td>'+esc(short(x.entity_id))+'</td><td>'+esc(x.event_key)+'</td><td>'+pill(x.previous_status||"—")+'</td><td>'+pill(x.new_status||"—")+'</td><td>'+esc(short(x.actor_id))+'</td><td>'+esc(dt(x.occurred_at))+'</td></tr>';}))+'</div>' : ''));
   }
+  function safeNtActionUrl(value) {
+    var raw = String(value || './index.html').trim();
+    if (!raw || raw.indexOf('//') === 0 || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return './index.html';
+    try {
+      var target = new URL(raw, window.location.href);
+      if (target.origin !== window.location.origin) return './index.html';
+      return target.href;
+    } catch (_) { return './index.html'; }
+  }
+
+  async function publishNtBroadcast(event) {
+    event.preventDefault();
+    var form = document.getElementById('ntBroadcastForm');
+    var status = document.getElementById('ntBroadcastStatus');
+    var button = document.getElementById('ntBroadcastSubmit');
+    if (!form || !status || !button) return;
+    var title = document.getElementById('ntBroadcastTitle').value.trim();
+    var message = document.getElementById('ntBroadcastBody').value.trim();
+    var audience = document.getElementById('ntBroadcastAudience').value;
+    var actionUrl = document.getElementById('ntBroadcastActionUrl').value.trim() || './index.html';
+    if (title.length < 4 || !message) {
+      status.textContent = 'Enter a title of at least 4 characters and a message.';
+      return;
+    }
+    var select = document.getElementById('ntBroadcastAudience');
+    var audienceLabel = select.options[select.selectedIndex].text;
+    if (!window.confirm('Publish this official National Teams notification to '+audienceLabel+'?')) return;
+    button.disabled = true;
+    button.textContent = 'Publishing…';
+    status.textContent = 'Saving the announcement and creating recipient notifications…';
+    try {
+      var result = await client.rpc('publish_nt_platform_broadcast', {
+        p_title: title,
+        p_body: message,
+        p_audience_role: audience,
+        p_action_url: actionUrl
+      });
+      if (result.error) throw result.error;
+      var data = result.data || {};
+      status.textContent = 'Published in the National Teams inbox. '+Number(data.in_app_recipients || 0)+' active account(s) received it.';
+      form.reset();
+      document.getElementById('ntBroadcastActionUrl').value = './index.html';
+      await renderAlerts();
+    } catch (error) {
+      status.textContent = 'Notification was not published: '+(error.message || 'Check your access and connection.');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Publish notification';
+    }
+  }
+
+  async function loadNtBroadcastHistory() {
+    var history = document.getElementById('ntBroadcastHistory');
+    if (!history || !roles(['DEVELOPER','NT_SYSTEM_ADMIN'])) return;
+    try {
+      var result = await client.rpc('get_nt_platform_broadcast_history');
+      if (result.error) throw result.error;
+      var rows = result.data || [];
+      history.innerHTML = rows.length ? rows.map(function (x) {
+        var audience = String(x.audience_role || '').replace(/_/g,' ');
+        var read = Number(x.read_count || 0);
+        var total = Number(x.recipient_count || 0);
+        return '<article class="sw-record"><div><strong>'+esc(x.title)+'</strong>'+
+          '<small>'+esc(x.body)+'</small>'+
+          '<small>'+esc(audience)+' · '+esc(dt(x.created_at))+'</small>'+
+          '<small>'+read+' of '+total+' recipient(s) have read this notice.</small></div>'+
+          '<span class="sw-pill">'+total+' sent in-app</span></article>';
+      }).join('') : '<div class="sw-empty">No announcements have been published.</div>';
+    } catch (error) {
+      history.innerHTML = '<div class="sw-empty">Broadcast history is unavailable: '+esc(error.message || 'Check administrator access.')+'</div>';
+    }
+  }
+
   async function renderAlerts() {
+    currentView = 'alerts';
     css();
-    shell("Notifications and action reminders","View workflow decisions and reminders addressed to your signed-in account. Access is filtered to your own notification records.", "alerts", [["alerts","Alerts"]]);
-    body('<div class="sw-empty">Loading notifications…</div>');
+    shell("Notifications and action reminders","Read official National Teams updates and operational notices. Each staff member sees only messages addressed to their account.","alerts",[["alerts","Alerts"]]);
+    var isBroadcastAdmin = nt && roles(["DEVELOPER","NT_SYSTEM_ADMIN"]);
+    var composer = isBroadcastAdmin ?
+      '<div class="sw-panel"><h2>National Teams Broadcast Centre</h2>'+
+        '<p class="sw-sub">Publish an official in-app announcement to all active National Teams accounts or one operational role. Only the Platform Owner and an MFA-verified National Teams System Administrator can publish.</p>'+
+        '<form id="ntBroadcastForm" class="sw-form">'+
+          '<label class="sw-wide">Notification title<input id="ntBroadcastTitle" maxlength="120" required placeholder="e.g. National team camp schedule published"></label>'+
+          '<label class="sw-wide">Message<textarea id="ntBroadcastBody" maxlength="2000" required placeholder="Write the official announcement..."></textarea></label>'+
+          '<label>Recipients<select id="ntBroadcastAudience">'+
+            '<option value="ALL_STAFF">All active National Teams staff</option>'+
+            '<option value="NT_SYSTEM_ADMIN">System Administrators</option>'+
+            '<option value="NT_TEAM_MANAGER">Team Managers</option>'+
+            '<option value="NT_COACH">Coaching staff</option>'+
+            '<option value="NT_MEDICAL_OFFICER">Medical Officers</option>'+
+            '<option value="NT_SAFEGUARDING_LEAD">Safeguarding Leads</option>'+
+            '<option value="NT_LOGISTICS_OFFICER">Logistics Officers</option>'+
+            '<option value="NT_EQUIPMENT_OFFICER">Equipment Officers</option>'+
+          '</select></label>'+
+          '<label>Open this page when tapped<input id="ntBroadcastActionUrl" maxlength="300" value="./index.html" placeholder="./index.html"></label>'+
+          '<div class="sw-wide"><button class="sw-btn" type="submit" id="ntBroadcastSubmit">Publish notification</button> <span class="sw-muted">In-app delivery only; push, email and WhatsApp are not triggered by this broadcast.</span></div>'+
+        '</form><div id="ntBroadcastStatus" class="sw-note" role="status" aria-live="polite"></div>'+
+      '</div>'+
+      '<div class="sw-panel"><h2>Broadcast history</h2><div id="ntBroadcastHistory"><div class="sw-empty">Loading broadcast history…</div></div></div>' : '';
+    body(composer+'<div class="sw-panel"><h2>Your notifications</h2>'+
+      '<p class="sw-sub">These notices are private to your signed-in account. New notifications refresh automatically while the app is open.</p>'+
+      '<div id="ntNotificationList"><div class="sw-empty">Loading notifications…</div></div></div>');
     var r = await client.from("slfa_notifications")
-      .select("id,title,body,category,read_at,created_at")
+      .select("id,title,body,category,read_at,created_at,metadata,broadcast_id,action_url")
       .eq("recipient_id",user.id)
       .order("created_at",{ascending:false})
       .limit(40);
     if (r.error) {
-      body('<div class="sw-panel"><h2>Notifications unavailable</h2><p>'+esc(r.error.message)+'</p></div>');
-      return;
+      var list = document.getElementById('ntNotificationList');
+      if (list) list.innerHTML = '<div class="sw-empty">Notifications unavailable: '+esc(r.error.message)+'</div>';
+    } else {
+      var rows = r.data || [];
+      var unread = rows.filter(function (x) { return !x.read_at; }).length;
+      var list = document.getElementById('ntNotificationList');
+      if (list) list.innerHTML = rows.length ? rows.map(function (x) {
+        var action = x.action_url || (x.metadata && x.metadata.action_url) || '';
+        var button = x.read_at
+          ? (action ? '<a class="sw-btn alt" href="'+esc(safeNtActionUrl(action))+'">Open</a>' : '<span class="sw-pill">Read</span>')
+          : '<button type="button" class="sw-btn" data-nt-notification-read="'+esc(x.id)+'" data-nt-notification-action="'+esc(action)+'">Mark read'+(action?' & open':'')+'</button>';
+        return '<article class="sw-record"><div><strong>'+esc(x.title)+'</strong>'+
+          '<small>'+esc(x.body)+'</small><small>'+esc(x.category || "system")+' · '+esc(dt(x.created_at))+'</small></div>'+
+          '<div class="sw-actions">'+pill(x.read_at ? "read" : "unread")+' '+button+'</div></article>';
+      }).join('') : '<div class="sw-empty">There are no notifications for this account yet.</div>';
+      var note = document.getElementById('swNote');
+      if (note) note.textContent = unread+' unread notification(s).';
+      Array.prototype.forEach.call(root.querySelectorAll('[data-nt-notification-read]'),function(button) {
+        button.addEventListener('click',async function() {
+          button.disabled = true;
+          try {
+            var marked = await client.rpc('mark_nt_notification_read',{p_notification_id:button.getAttribute('data-nt-notification-read')});
+            if (marked.error) throw marked.error;
+            if (button.getAttribute('data-nt-notification-action')) {
+              window.location.assign(safeNtActionUrl(button.getAttribute('data-nt-notification-action')));
+              return;
+            }
+            await renderAlerts();
+          } catch (error) {
+            button.disabled = false;
+            var note = document.getElementById('swNote');
+            if (note) { note.textContent='Could not mark notification as read: '+(error.message || 'Try again.'); note.className='sw-note bad'; }
+          }
+        });
+      });
     }
-    var rows = r.data || [];
-    body('<div class="sw-panel"><h2>Recent notifications</h2><p class="sw-sub">Only notifications addressed to this signed-in user are displayed. Delivery by email or SMS is not implied.</p>'+
-      (rows.length ? rows.map(function(x) {
-        return '<div class="sw-record"><div><strong>'+esc(x.title)+'</strong><small>'+esc(x.body)+'</small><small>'+esc(x.category||"system")+' · '+esc(dt(x.created_at))+'</small></div>'+pill(x.read_at?"read":"unread")+'</div>';
-      }).join("") : '<div class="sw-empty">There are no notifications for this account yet.</div>')+
-      '</div>');
+    if (isBroadcastAdmin) {
+      var form = document.getElementById('ntBroadcastForm');
+      if (form) form.addEventListener('submit',publishNtBroadcast);
+      await loadNtBroadcastHistory();
+    }
   }
 
+  async function openBroadcastCentre() {
+    try {
+      await identify();
+      if (!nt || !roles(['DEVELOPER','NT_SYSTEM_ADMIN'])) {
+        throw new Error('Broadcast Centre access requires the Platform Owner or an MFA-verified National Teams System Administrator.');
+      }
+      await renderAlerts();
+      var title = document.getElementById('pageTitle');
+      if (title) title.textContent = 'National Teams Broadcast Centre';
+    } catch (error) {
+      css();
+      root.innerHTML='<div id="slfaWorkflow"><div class="sw-panel"><h2>Broadcast Centre unavailable</h2><p>'+esc(error.message || String(error))+'</p></div></div>';
+    }
+  }
   async function openCentre() {
     try {
       await identify();
