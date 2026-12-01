@@ -22,8 +22,11 @@ Deno.serve(async(req:Request)=>{
   const since=new Date(Date.now()-60*60*1000).toISOString();
   const {count,error}=await admin.from("nt_auth_login_failures").select("id",{count:"exact",head:true}).eq("email_hash",emailHash).gte("attempted_at",since);
   if(error)throw error;
-  if((count||0)<20){const {error:insertError}=await admin.from("nt_auth_login_failures").insert({email_hash:emailHash,failure_code:code});if(insertError)throw insertError;}
-  return json({ok:true,recorded:(count||0)<20});
+  const {count:globalCount,error:globalError}=await admin.from("nt_auth_login_failures").select("id",{count:"exact",head:true}).gte("attempted_at",since);
+  if(globalError)throw globalError;
+  const shouldRecord=(count||0)<20&&(globalCount||0)<500;
+  if(shouldRecord){const {error:insertError}=await admin.from("nt_auth_login_failures").insert({email_hash:emailHash,failure_code:code});if(insertError)throw insertError;}
+  return json({ok:true,recorded:shouldRecord});
  }
  if(body.event==="success"){
   const bearer=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
