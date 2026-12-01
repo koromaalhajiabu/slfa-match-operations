@@ -138,7 +138,7 @@ The application requires TOTP multi-factor authentication (MFA) for National Tea
 
 Access Management now shows the National Teams staff directory, assigned role, status and last recorded login. Administrators can suspend, reactivate a suspended account, or revoke access. Revoked accounts cannot be reactivated with the button; the account must receive a new invitation. Cancelling a pending invitation immediately invalidates its invitation token. Critical account, invitation and role changes are written to the existing audit/security event tables.
 
-Failed sign-in telemetry stores a one-way hash of the normalized email rather than the email address itself. These are client-reported failure events for operational review, not an authoritative substitute for Supabase Auth abuse detection or provider security logs. The displayed login timestamp is the last successful login event recorded by the application.
+Failed sign-in telemetry stores a keyed HMAC of the normalized email rather than the email address itself. These are client-reported failure events for operational review, not an authoritative substitute for Supabase Auth abuse detection or provider security logs. The displayed login timestamp is the last successful login event recorded by the application.
 
 ### Email setup limitation
 
