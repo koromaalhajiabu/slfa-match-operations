@@ -5,7 +5,11 @@ function json(body:unknown,status=200){return new Response(JSON.stringify(body),
 function env(name:string){return Deno.env.get(name)||"";}
 function serviceKey(){let k=env("SUPABASE_SERVICE_ROLE_KEY");if(!k){try{const v=JSON.parse(env("SUPABASE_SECRET_KEYS"));k=v.default||Object.values(v)[0] as string||"";}catch{k=env("SUPABASE_SECRET_KEYS");}}return k;}
 function publishableKey(){let k=env("SUPABASE_ANON_KEY");if(!k){try{const v=JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS"));k=v.default||Object.values(v)[0] as string||"";}catch{k=env("SUPABASE_PUBLISHABLE_KEYS");}}return k;}
-async function digest(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,"0")).join("");}
+async function digest(value:string,secret:string){
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(value));
+ return Array.from(new Uint8Array(signature),b=>b.toString(16).padStart(2,"0")).join("");
+}
 
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -18,7 +22,7 @@ Deno.serve(async(req:Request)=>{
   const email=String(body.email||"").trim().toLowerCase();
   if(email.length<5||email.length>254||!email.includes("@"))return json({ok:true});
   const codes=["invalid_credentials","email_not_confirmed","rate_limited","other"];
-  const code=codes.includes(String(body.failure_code))?String(body.failure_code):"other",emailHash=await digest(email);
+  const code=codes.includes(String(body.failure_code))?String(body.failure_code):"other",emailHash=await digest(email,key);
   const since=new Date(Date.now()-60*60*1000).toISOString();
   const {count,error}=await admin.from("nt_auth_login_failures").select("id",{count:"exact",head:true}).eq("email_hash",emailHash).gte("attempted_at",since);
   if(error)throw error;
