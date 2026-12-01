@@ -23,15 +23,15 @@ Deno.serve(async (req: Request) => {
     } catch { serviceKey = env("SUPABASE_SECRET_KEYS"); }
   }
   if (!supabaseUrl || !serviceKey) return json({ error: "Supabase server credentials are not configured." }, 503);
-  const apiKey = env("RESEND_API_KEY"), from = env("RESEND_FROM_EMAIL");
-  if (!apiKey || !from) return json({ error: "RESEND_API_KEY and RESEND_FROM_EMAIL must be configured before dispatch." }, 503);
-
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const suppliedSecret = req.headers.get("x-finance-dispatch-secret") || "";
   const { data: authorised, error: authError } = await admin.rpc("finance_is_notification_dispatch_authorized", {
     p_secret: suppliedSecret,
   });
   if (authError || authorised !== true) return json({ error: "Dispatcher authentication failed." }, 401);
+
+  const apiKey = env("RESEND_API_KEY"), from = env("RESEND_FROM_EMAIL");
+  if (!apiKey || !from) return json({ error: "Dispatcher authentication succeeded, but RESEND_API_KEY and RESEND_FROM_EMAIL must be configured before dispatch." }, 503);
 
   const { data: rows, error: claimError } = await admin.rpc("claim_finance_email_notifications", {
     p_batch_size: 20,
@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
         headers: {
           "Authorization": "Bearer " + apiKey,
           "Content-Type": "application/json",
-          "Idempotency-Key": "slfa-finance-workflow-" + row.id + "-" + row.attempts,
+          "Idempotency-Key": "slfa-finance-workflow-" + row.id,
         },
         body: JSON.stringify({ from, to: [recipient], subject, text: body, html }),
       });
