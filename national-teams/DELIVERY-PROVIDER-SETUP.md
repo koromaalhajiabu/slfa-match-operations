@@ -147,3 +147,11 @@ The Resend API key and sender address are separate settings. Resend's temporary 
 For legacy `SUPER_ADMIN` accounts, the application and server endpoints also require an AAL2 session before privileged administration. The protected Koroma Leone Tech `DEVELOPER` identity is retained as the recovery exception.
 
 Suspension and revocation use two layers: the profile/module-access status changes immediately, so row-level security rejects National Teams data requests; the Auth ban blocks future sign-ins. Supabase access tokens are stateless and an already-issued token may remain valid until its expiry, so the ban alone does not terminate an existing session. The app continues to deny its protected data through RLS while the account is suspended or revoked. Reactivation clears the Auth ban with a zero-duration ban update and restores the database access status.
+
+### Required Supabase Auth redirect allow-list entry
+
+Because invitation registration preserves the one-time token through the email-confirmation redirect, add this URL pattern to the National Teams project's **Authentication → URL Configuration → Additional Redirect URLs**:
+
+`https://koromaalhajiabu.github.io/slfa-match-operations/national-teams/**`
+
+The wildcard permits the app path and the invitation query string. Supabase only redirects to destinations present in the allow-list; the application cannot add this dashboard setting itself. See the [Supabase redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
