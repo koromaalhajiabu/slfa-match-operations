@@ -20,14 +20,14 @@ function escapeHtml(value: string) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]!));
 }
-function makeMessage(name: string, email: string, role: string) {
+function makeMessage(name: string, email: string, role: string, inviteUrl: string) {
   const subject = "SLFA " + APP_LABEL + " staff invitation";
   const text =
     "Dear " + name + ",\n\n" +
     "You have been invited to access the SLFA " + APP_LABEL + " application.\n\n" +
     "Assigned role: " + role + "\n" +
     "Invitation email: " + email + "\n\n" +
-    "Open the application: " + APP_URL + "\n\n" +
+    "Accept your secure invitation: " + inviteUrl + "\n\n" +
     "Select Create account and register using the exact email address shown above. " +
     "Complete any email verification requested by Supabase. Your assigned role is activated after your account is matched to this pending invitation.\n\n" +
     "This invitation does not ask you to disclose or share a password. Create your own private password. " +
@@ -42,7 +42,7 @@ function makeMessage(name: string, email: string, role: string) {
     '<p>Dear ' + escapeHtml(name) + ',</p>' +
     '<p>You have been invited to access the SLFA <strong>' + escapeHtml(APP_LABEL) + '</strong> application.</p>' +
     '<p><strong>Assigned role:</strong> ' + escapeHtml(role) + '<br><strong>Invitation email:</strong> ' + escapeHtml(email) + '</p>' +
-    '<p><a href="' + APP_URL + '" style="display:inline-block;background:#08734f;color:#fff;text-decoration:none;padding:12px 18px;border-radius:7px;font-weight:bold">Open the application</a></p>' +
+    '<p><a href="' + inviteUrl + '" style="display:inline-block;background:#08734f;color:#fff;text-decoration:none;padding:12px 18px;border-radius:7px;font-weight:bold">Accept staff invitation</a></p>' +
     '<p>Select <strong>Create account</strong> and register using the exact email address shown above. Complete any email verification requested by Supabase. Your role is activated after the account is matched to this pending invitation.</p>' +
     '<p style="background:#f3f7f5;padding:12px;border-radius:7px;font-size:13px">Security: this invitation never asks you to disclose or share a password. Create your own private password. If you were not expecting this invitation, contact the SLFA system administrator.</p>' +
     '<p>Regards,<br><strong>Sierra Leone Football Association</strong><br>' + escapeHtml(APP_LABEL) + ' Administration</p>' +
@@ -127,6 +127,16 @@ Deno.serve(async (req: Request) => {
     return json({ error: "An invitation email was just attempted. Wait one minute before resending." }, 429);
   }
 
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+  const rawToken = btoa(Array.from(tokenBytes, b => String.fromCharCode(b)).join("")).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+  const tokenHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rawToken))),b=>b.toString(16).padStart(2,"0")).join("");
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const inviteUrl = APP_URL + "?invite=" + encodeURIComponent(rawToken);
+  const { error: tokenUpdateError } = await admin.from("slfa_module_invitations").update({
+    token_hash: tokenHash, expires_at: expiresAt, last_sent_at: new Date().toISOString(),
+  }).eq("id", invitation.id).eq("invitation_status", "PENDING");
+  if (tokenUpdateError) return json({ error: "The secure invitation link could not be prepared. No email was sent." }, 500);
+
   const attemptId = crypto.randomUUID();
   const { error: auditInsertError } = await admin.from("slfa_invitation_delivery_attempts").insert({
     id: attemptId, invitation_id: invitation.id, application_key: APP_KEY,
@@ -138,7 +148,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const { subject, text, html } = makeMessage(
-    String(invitation.full_name || "Colleague"), recipient, String(invitation.role_key || "Staff"),
+    String(invitation.full_name || "Colleague"), recipient, String(invitation.role_key || "Staff"), inviteUrl,
   );
   try {
     const response = await fetch("https://api.resend.com/emails", {
