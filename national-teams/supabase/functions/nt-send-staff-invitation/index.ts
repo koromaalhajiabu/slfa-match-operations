@@ -128,7 +128,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
-  const rawToken = btoa(Array.from(tokenBytes, b => String.fromCharCode(b)).join("")).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+  const rawToken = btoa(Array.from(tokenBytes, b => String.fromCharCode(b)).join("")).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
   const tokenHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rawToken))),b=>b.toString(16).padStart(2,"0")).join("");
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   const inviteUrl = APP_URL + "?invite=" + encodeURIComponent(rawToken);
