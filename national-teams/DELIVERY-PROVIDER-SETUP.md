@@ -23,7 +23,7 @@ A successful response updates the existing call-up status and adds a response re
 
 ## Resend email delivery receipts
 
-1. Create or use a Resend account and verify the email sending domain. Configure the sending service separately; this project currently does not send email through Resend automatically.
+1. Create or use a Resend account and verify the email sending domain. The National Teams `nt-send-player-callup` function sends official call-up emails through Resend when `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are configured. Staff invitation emails use the separate `nt-send-staff-invitation` function and the same API key and sender address.
 2. In Resend, create a webhook with this endpoint:
 
    `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-provider-delivery-webhook?provider=resend`
@@ -103,3 +103,18 @@ Open [National Teams Edge Function Secrets](https://supabase.com/dashboard/proje
 - Do not enter provider secrets, service-role keys or webhook signing secrets into GitHub, browser configuration, this repository, or a player-facing page. Store them only in Supabase Edge Function Secrets.
 - Test with a controlled test recipient and a non-sensitive test call-up before using the workflow with real players.
 
+
+
+## Staff invitation email and resend
+
+In Access Management, the Platform Owner or National Teams System Administrator can send an invitation email for each pending staff invitation. The recipient must register using the exact invited email address. The application activates the role only after the account is matched to the pending invitation. The **Resend invitation email** action remains available until the invitation is accepted.
+
+The invitation sender is deployed as:
+`https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-send-staff-invitation`
+
+The invitation receipt webhook is:
+`https://bixmywzrxunoaukavndh.supabase.co/functions/v1/slfa-invitation-delivery-webhook`
+
+Add `RESEND_INVITATION_WEBHOOK_SECRET` to this project's Edge Function Secrets for the new invitation webhook. Keep the existing `RESEND_WEBHOOK_SECRET` unchanged; it is used by the player call-up receipt webhook at `nt-provider-delivery-webhook?provider=resend`. The two webhook endpoints have different signing secrets.
+
+Subscribe the invitation webhook to `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.failed`, and `email.suppressed`. Only signed Resend events update the invitation delivery ledger.
