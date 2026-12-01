@@ -19,6 +19,10 @@ Deno.serve(async(req:Request)=>{
  if(actorError||!actorData.user)return json({error:"Your session is invalid or expired."},401);
  const {data:profile,error:profileError}=await actorClient.from("user_profiles").select("system_role,status").eq("id",actorData.user.id).maybeSingle();
  if(profileError||!profile||profile.status!=="Active")return json({error:"Your account is not active."},403);
+ if(profile.system_role==="SUPER_ADMIN"){
+  const {data:assurance,error:assuranceError}=await actorClient.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(assuranceError||assurance?.currentLevel!=="aal2")return json({error:"Legacy Super Administrators must complete multi-factor authentication before managing staff access."},403);
+ }
  let roleOk=["DEVELOPER","SUPER_ADMIN"].includes(String(profile.system_role));
  if(!roleOk){const {data,error}=await actorClient.rpc("has_active_slfa_module_role",{p_application_key:"NATIONAL_TEAMS",p_roles:["NT_SYSTEM_ADMIN"]});roleOk=!error&&data===true;}
  if(!roleOk)return json({error:"Only an authorised National Teams System Administrator or Platform Owner can manage staff access."},403);
