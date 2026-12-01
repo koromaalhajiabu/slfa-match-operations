@@ -45,29 +45,59 @@ Deno.serve(async (req: Request) => {
   if (!status || !messageId) return json({ ok: true, ignored: true });
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: attempt, error } = await admin.from("slfa_invitation_delivery_attempts")
-    .select("id,delivery_updated_at").eq("provider_message_id", messageId).maybeSingle();
-  if (error) {
-    console.error("Invitation webhook lookup failed", error);
-    return json({ error: "Delivery record lookup failed." }, 500);
-  }
-  if (!attempt) return json({ ok: true, matched: false });
-
   const occurredAt = event.created_at || event.data?.created_at || new Date().toISOString();
   const incomingTime = new Date(occurredAt).getTime();
-  const previousTime = attempt.delivery_updated_at ? new Date(attempt.delivery_updated_at).getTime() : 0;
+  const receivedAt = Number.isFinite(incomingTime) ? new Date(incomingTime).toISOString() : new Date().toISOString();
+
+  const { data: attempt, error: attemptError } = await admin.from("slfa_invitation_delivery_attempts")
+    .select("id,delivery_updated_at").eq("provider_message_id", messageId).maybeSingle();
+  if (attemptError) {
+    console.error("Invitation webhook lookup failed", attemptError);
+    return json({ error: "Delivery record lookup failed." }, 500);
+  }
+  if (attempt) {
+    const previousTime = attempt.delivery_updated_at ? new Date(attempt.delivery_updated_at).getTime() : 0;
+    if (Number.isFinite(incomingTime) && incomingTime < previousTime) {
+      return json({ ok: true, matched: true, ignored: "stale_event" });
+    }
+    const { error: updateError } = await admin.from("slfa_invitation_delivery_attempts").update({
+      delivery_status: status,
+      provider_event_id: headers["svix-id"],
+      provider_event_type: type.slice(0, 100),
+      delivery_updated_at: receivedAt,
+    }).eq("id", attempt.id);
+    if (updateError) {
+      console.error("Invitation delivery status update failed", updateError);
+      return json({ error: "Delivery status could not be saved." }, 500);
+    }
+    return json({ ok: true, matched: true, target: "staff_invitation", status });
+  }
+
+  const { data: workflowNotice, error: workflowError } = await admin
+    .from("finance_email_notification_outbox")
+    .select("id,delivery_updated_at")
+    .eq("provider_message_id", messageId)
+    .maybeSingle();
+  if (workflowError) {
+    console.error("Finance workflow delivery lookup failed", workflowError);
+    return json({ error: "Workflow delivery record lookup failed." }, 500);
+  }
+  if (!workflowNotice) return json({ ok: true, matched: false });
+  const previousTime = workflowNotice.delivery_updated_at
+    ? new Date(workflowNotice.delivery_updated_at).getTime() : 0;
   if (Number.isFinite(incomingTime) && incomingTime < previousTime) {
     return json({ ok: true, matched: true, ignored: "stale_event" });
   }
-  const { error: updateError } = await admin.from("slfa_invitation_delivery_attempts").update({
-    delivery_status: status,
+  const { error: workflowUpdateError } = await admin.from("finance_email_notification_outbox").update({
+    status,
     provider_event_id: headers["svix-id"],
     provider_event_type: type.slice(0, 100),
-    delivery_updated_at: Number.isFinite(incomingTime) ? new Date(incomingTime).toISOString() : new Date().toISOString(),
-  }).eq("id", attempt.id);
-  if (updateError) {
-    console.error("Invitation delivery status update failed", updateError);
-    return json({ error: "Delivery status could not be saved." }, 500);
+    delivery_updated_at: receivedAt,
+    updated_at: new Date().toISOString(),
+  }).eq("id", workflowNotice.id);
+  if (workflowUpdateError) {
+    console.error("Finance workflow email receipt update failed", workflowUpdateError);
+    return json({ error: "Workflow email delivery status could not be saved." }, 500);
   }
-  return json({ ok: true, matched: true, status });
+  return json({ ok: true, matched: true, target: "finance_workflow_notification", status });
 });
