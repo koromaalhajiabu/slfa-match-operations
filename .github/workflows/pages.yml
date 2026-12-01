@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - name: Validate browser JavaScript
         run: node --check assets/app.js && node --check assurance-center.js && node --check workflow-center.js && node --check national-teams/player-communications.js && node --check national-teams/player-response.js
+      - name: Validate inline National Teams application JavaScript
+        run: node scripts/validate-inline-js.cjs national-teams/index.html
       - name: Validate required static files
         run: test -s index.html && test -s config.js && test -s assets/app.css && test -s national-teams/index.html && test -s national-teams/config.js && test -s finance-development/index.html && test -s finance-development/config.js && test -s assurance-center.js && test -s workflow-center.js && test -s national-teams/player-communications.js && test -s national-teams/player-response.html && test -s national-teams/player-response.js
       - name: Validate the two independent SLFA applications
