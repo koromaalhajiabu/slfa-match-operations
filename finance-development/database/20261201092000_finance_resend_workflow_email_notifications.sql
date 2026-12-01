@@ -160,3 +160,35 @@ select cron.schedule(
 
 comment on table public.finance_email_notification_outbox is
   'Private queue for transactional Finance workflow email alerts. Recipient and status are recorded without financial document attachments or credentials.';
+
+
+-- Recover an abandoned dispatch lease without sending duplicates; the stable
+-- provider idempotency key is based on the outbox row ID.
+create or replace function public.claim_finance_email_notifications(p_batch_size integer default 10)
+returns table(id uuid,recipient_id uuid,title text,body text,attempts integer)
+language plpgsql security definer set search_path=''
+as $function$
+begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then
+    raise exception 'Service role required.' using errcode='42501';
+  end if;
+  update public.finance_email_notification_outbox q
+  set status='failed',last_error='Dispatcher lease expired after the maximum delivery attempts.',updated_at=now()
+  where q.status='processing' and q.updated_at < now()-interval '10 minutes' and q.attempts>=5;
+  return query
+  with picked as (
+    select q.id from public.finance_email_notification_outbox q
+    where ((q.status in ('pending','failed') and q.next_attempt_at<=now())
+       or (q.status='processing' and q.updated_at < now()-interval '10 minutes'))
+      and q.attempts<5
+    order by q.created_at for update skip locked
+    limit least(greatest(coalesce(p_batch_size,10),1),50)
+  )
+  update public.finance_email_notification_outbox q
+  set status='processing',attempts=q.attempts+1,updated_at=now()
+  from picked where q.id=picked.id
+  returning q.id,q.recipient_id,q.title,q.body,q.attempts;
+end;
+$function$;
+revoke all on function public.claim_finance_email_notifications(integer) from public,anon,authenticated;
+grant execute on function public.claim_finance_email_notifications(integer) to service_role;
