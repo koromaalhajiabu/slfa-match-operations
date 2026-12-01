@@ -34,3 +34,19 @@ See the repository-level [SLFA Administration Handover Framework](../SLFA-ADMINI
 The navigation includes a restricted **Security & Recovery Assurance** centre for active `DEVELOPER` and `SUPER_ADMIN` system identities. It provides quarterly role recertification snapshots, a database-generated access/security event queue, and a two-person recovery-evidence submission/verification workflow. It does not automatically inspect or restore Supabase backups, detect all failed sign-ins, or certify security compliance. Refer to the repository-level [SLFA European Assurance Baseline](../SLFA-EUROPEAN-ASSURANCE-BASELINE.md) for the exact scope and remaining acceptance requirements.
 
 Database source: the Assurance Centre's versioned SQL is stored in `finance-development/database/20261129113000_security_access_recovery_assurance.sql`. The live project migration history records the already-applied database changes; the GitHub Pages workflow deploys the frontend only and never executes SQL.
+
+## Resend staff invitation delivery
+
+The Access Management screen now supports sending and resending staff invitation emails. Only the Platform Owner, SUPER_ADMIN or active Finance Administrator can send an invitation. The invitee must register with the exact invited email address; the email does not grant access by itself.
+
+Configure the Finance project's Edge Function Secrets with:
+- `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL`
+- `RESEND_WEBHOOK_SECRET`
+
+Use a verified sender domain in Resend. The sender function is `finance-send-staff-invitation`; the signed delivery webhook is `slfa-invitation-delivery-webhook`.
+
+Webhook endpoint:
+`https://wjgbifrzbepoylsesovg.supabase.co/functions/v1/slfa-invitation-delivery-webhook`
+
+Subscribe to `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.failed`, and `email.suppressed`. Do not commit Resend keys or webhook secrets to this repository.
