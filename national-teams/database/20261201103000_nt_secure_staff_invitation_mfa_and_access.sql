@@ -199,6 +199,6 @@ revoke all on function public.nt_accept_staff_invitation(text,uuid,text) from pu
 grant execute on function public.nt_accept_staff_invitation(text,uuid,text) to service_role;
 
 comment on table public.nt_auth_login_failures is
-  'Privacy-minimised failed sign-in telemetry. Email addresses are stored only as one-way SHA-256 hashes; access is restricted to National Teams administrators.';
+  'Privacy-minimised failed sign-in telemetry. Email addresses are stored only as service-keyed HMAC-SHA-256 identifiers; access is restricted to National Teams administrators.';
 comment on column public.slfa_module_invitations.token_hash is 'SHA-256 hash of a single-use invitation token. Raw tokens are sent only to the invited mailbox.';
 comment on column public.slfa_module_invitations.expires_at is 'Invitation expiry timestamp; invitations expire seven days after the most recent successful send.';
