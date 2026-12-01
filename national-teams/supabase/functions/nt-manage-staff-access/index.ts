@@ -53,7 +53,20 @@ Deno.serve(async(req:Request)=>{
   if(accessUpdateError)throw accessUpdateError;
   const {error:profileUpdateError}=await admin.from("user_profiles").update({status:suspended?"Suspended":"Active",updated_at:new Date().toISOString()}).eq("id",targetId);
   if(profileUpdateError)throw profileUpdateError;
-  const {error:banError}=await admin.auth.admin.updateUserById(targetId,{ban_duration:suspended?"876000h":"none"});
-  return json({ok:true,session_refresh_blocked:!banError,warning:banError?"Database access is blocked immediately, but Supabase could not update the sign-in ban. Review Auth logs.":null,message:action==="activate"?"Staff account reactivated.":action==="suspend"?"Staff access suspended immediately.":"Staff access revoked. Create a new invitation for future re-entry."});
+  const {error:banError}=await admin.auth.admin.updateUserById(targetId,{ban_duration:suspended?"876000h":"0s"});
+  const warning=suspended
+    ? (banError
+      ? "Database access is blocked immediately by RLS, but Supabase could not apply the sign-in ban. Review Auth logs."
+      : "Database access is blocked immediately by RLS. The Auth ban prevents new sign-ins; already-issued access tokens may remain valid until expiry, but RLS denies application data while this account is suspended or revoked.")
+    : (banError
+      ? "Database access is active again, but Supabase could not clear the sign-in ban. Review Auth logs before the staff member signs in."
+      : null);
+  return json({
+    ok:true,
+    database_access_blocked:suspended,
+    auth_sign_in_ban_applied:!banError&&suspended,
+    warning,
+    message:action==="activate"?"Staff account reactivated.":action==="suspend"?"Staff access suspended.":"Staff access revoked. Create a new invitation for future re-entry."
+  });
  }catch(e){console.error("Staff access management failed",String(e));return json({error:"The staff access change could not be completed. Check the audit trail and try again."},500);}
 });
