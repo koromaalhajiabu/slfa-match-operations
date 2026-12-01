@@ -8,6 +8,17 @@ Separate frontend and Supabase project for SLFA national-team administration.
 - Browser uses only the Supabase publishable key.
 - Database RLS is the authorization boundary.
 
+## Broadcast notifications
+
+The National Teams Operations Workflow includes a role-restricted Broadcast Centre and a private in-app notification inbox.
+
+- The Platform Owner and an MFA-verified NT_SYSTEM_ADMIN can publish.
+- Audiences include all active National Teams staff or individual application roles: System Administrator, Team Manager, Coach, Medical Officer, Safeguarding Lead, Logistics Officer and Equipment Officer.
+- Each eligible account receives its own notification row. A recipient can mark only their own notification as read.
+- The Broadcast Centre records recipient totals and read receipts.
+- New in-app notices use Supabase Realtime when a recipient is online.
+
+This version provides **in-app notifications only**. It does not trigger push notifications, email or WhatsApp broadcasts. Existing player call-up communications remain separate.
 ## Koroma Leone Tech Platform Owner
 
 The protected developer identity is `koromaalhajiabu0@gmail.com`. It receives the `DEVELOPER` system role, full module access and access to all profiles, invitations, module permissions and audit records. This role is separate from SLFA's operational `NT_SYSTEM_ADMIN` role.
