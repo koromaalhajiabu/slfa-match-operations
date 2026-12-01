@@ -118,3 +118,28 @@ The invitation receipt webhook is:
 Add `RESEND_INVITATION_WEBHOOK_SECRET` to this project's Edge Function Secrets for the new invitation webhook. Keep the existing `RESEND_WEBHOOK_SECRET` unchanged; it is used by the player call-up receipt webhook at `nt-provider-delivery-webhook?provider=resend`. The two webhook endpoints have different signing secrets.
 
 Subscribe the invitation webhook to `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.failed`, and `email.suppressed`. Only signed Resend events update the invitation delivery ledger.
+
+## Secure staff onboarding, expiry, MFA and access control
+
+The National Teams staff invitation workflow now uses a separate, single-use invitation token:
+- Every successful send or resend generates a new cryptographically random token. Only its SHA-256 hash is stored in the database.
+- A token expires seven days after it is issued. Resending rotates the token and invalidates the prior link. Cancelling an invitation clears the token immediately.
+- The recipient must open the invitation URL, sign in or register using the exact invited email address, and verify that mailbox through Supabase Auth before the assigned National Teams role is activated.
+- Creating a general account, or registering with a different email, does not grant National Teams access.
+- An invitation is accepted once. Reused, expired, cancelled or mismatched links are rejected. A former staff member can be invited again after a previous invitation has closed; only one pending invitation per email is allowed.
+
+The deployed onboarding endpoints are:
+- Preview: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-preview-staff-invitation`
+- Accept: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-accept-staff-invitation`
+- Manage staff access: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-manage-staff-access`
+- Record authentication telemetry: `https://bixmywzrxunoaukavndh.supabase.co/functions/v1/nt-record-auth-event`
+
+The application requires TOTP multi-factor authentication (MFA) for National Teams System Administrators, Medical Officers and Safeguarding Leads. At first access, these roles must enrol an authenticator app, verify the six-digit code, and then use MFA to reach the protected application. The database role helper also requires an AAL2 session for these roles; hiding a page in the browser alone is not the security boundary. The Platform Owner account remains an explicit recovery exception and should have MFA enabled in the Supabase account security settings.
+
+Access Management now shows the National Teams staff directory, assigned role, status and last recorded login. Administrators can suspend, reactivate a suspended account, or revoke access. Revoked accounts cannot be reactivated with the button; the account must receive a new invitation. Cancelling a pending invitation immediately invalidates its invitation token. Critical account, invitation and role changes are written to the existing audit/security event tables.
+
+Failed sign-in telemetry stores a one-way hash of the normalized email rather than the email address itself. These are client-reported failure events for operational review, not an authoritative substitute for Supabase Auth abuse detection or provider security logs. The displayed login timestamp is the last successful login event recorded by the application.
+
+### Email setup limitation
+
+The Resend API key and sender address are separate settings. Resend's temporary `onboarding@resend.dev` sender is suitable only for limited testing to the email address registered with Resend. It is not a production sender for invitations to other staff. For real SLFA staff onboarding, verify a domain you control in Resend, set `RESEND_FROM_EMAIL` to a sender on that domain, and keep the API key only in Supabase Edge Function Secrets. No production staff emails or complete end-to-end mailbox acceptance have been confirmed by this deployment.
