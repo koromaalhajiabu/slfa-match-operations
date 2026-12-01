@@ -93,6 +93,12 @@ Deno.serve(async (req: Request) => {
   if (profileError || !profile || profile.status !== "Active") {
     return json({ error: "Your application account is not active." }, 403);
   }
+  if (profile.system_role === "SUPER_ADMIN") {
+    const { data: assurance, error: assuranceError } = await userClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (assuranceError || assurance?.currentLevel !== "aal2") {
+      return json({ error: "Legacy Super Administrators must complete multi-factor authentication before sending staff invitations." }, 403);
+    }
+  }
 
   let authorised = ["DEVELOPER", "SUPER_ADMIN"].includes(String(profile.system_role));
   if (!authorised) {
