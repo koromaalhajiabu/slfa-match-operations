@@ -7,7 +7,7 @@ function json(body: unknown, status = 200) {
 }
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  const secret = env("RESEND_WEBHOOK_SECRET");
+  const secret = env("RESEND_INVITATION_WEBHOOK_SECRET");
   if (!secret) return json({ error: "Resend webhook secret is not configured." }, 503);
   const raw = await req.text();
   if (raw.length > 1024 * 1024) return json({ error: "Payload too large." }, 413);
