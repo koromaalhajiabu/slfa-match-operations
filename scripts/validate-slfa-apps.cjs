@@ -26,5 +26,19 @@ for (const app of apps) {
     try { new Function(match[1]); }
     catch (error) { throw new Error(htmlPath + ' inline script ' + index + ': ' + error.message); }
   }
+  if (app.dir === 'national-teams') {
+    const broadcastMigration = path.join(app.dir, 'database', '20261201182322_nt_platform_broadcast_notifications.sql');
+    const broadcastSql = fs.readFileSync(broadcastMigration, 'utf8');
+    if (!html.includes('../workflow-center.js?v=2')) throw new Error('National Teams broadcast UI asset version is not updated');
+    if (!workflow.includes('publish_nt_platform_broadcast') ||
+        !workflow.includes('get_nt_platform_broadcast_history') ||
+        !workflow.includes('mark_nt_notification_read') ||
+        !workflow.includes('Broadcast Centre')) {
+      throw new Error('National Teams broadcast interface or RPC references are missing');
+    }
+    for (const name of ['nt_platform_broadcasts','publish_nt_platform_broadcast','get_nt_platform_broadcast_history','mark_nt_notification_read']) {
+      if (!broadcastSql.includes(name)) throw new Error('National Teams broadcast migration is missing ' + name);
+    }
+  }
   console.log('Validated ' + app.dir);
 }
