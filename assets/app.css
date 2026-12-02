@@ -901,3 +901,45 @@ tbody tr:hover td{background:#f4faf6}
 .boot-mark,.brand-mark{background:#fff;border:1px solid rgba(20,122,43,.2);padding:3px;overflow:hidden}
 .boot-mark .brand-crest,.brand-mark .brand-crest{display:block;width:100%;height:100%;object-fit:contain;border-radius:inherit}
 .brand-mark.small{padding:2px}
+
+
+/* v1.16.0 — subtle Sierra Leone Coat of Arms watermark on sign-in */
+.auth-screen{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 8% 12%,rgba(22,132,71,.13),transparent 36%),
+    radial-gradient(ellipse at 92% 88%,rgba(22,118,173,.12),transparent 38%),
+    linear-gradient(135deg,#f3faf6 0%,#f8fbfc 52%,#eef5fa 100%);
+}
+.auth-screen::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background-image:url("https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Coat_of_arms_of_Sierra_Leone.svg/3840px-Coat_of_arms_of_Sierra_Leone.svg.png");
+  background-repeat:no-repeat;
+  background-position:center 52%;
+  background-size:min(43vw,520px) auto;
+  opacity:.095;
+  filter:saturate(.72);
+}
+.auth-brand,.auth-layout,.auth-screen footer{position:relative;z-index:1}
+.auth-card{
+  position:relative;
+  z-index:1;
+  background:rgba(255,255,255,.94);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-color:rgba(220,233,225,.96);
+  box-shadow:0 22px 65px rgba(8,44,69,.13);
+}
+@media(max-width:720px){
+  .auth-screen::before{
+    background-position:center 42%;
+    background-size:min(78vw,390px) auto;
+    opacity:.075;
+  }
+}
