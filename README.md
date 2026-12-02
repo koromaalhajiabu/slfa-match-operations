@@ -1,6 +1,6 @@
 # SLFA Match Operations
 
-Independent electronic match-operations workspace for the Sierra Leone Football Association (SLFA).
+Independent electronic match-operations workspace for the Sierra Leone Football Association (SLFA). The official SLFA crest is used for the workspace identity, browser icon and installable app icons.
 
 This repository is separate from the Koroma Leone Tech SME Business OS and the existing SLFA League App. It provides competition administration, electronic team sheets, official appointments, referee reports, match commissioner reports, incidents, report review and audit history.
 

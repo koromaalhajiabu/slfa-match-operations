@@ -7,12 +7,30 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
   "background_color": "#147a2b",
   "theme_color": "#147a2b",
-  "categories": ["business", "productivity", "sports"],
+  "categories": [
+    "business",
+    "productivity",
+    "sports"
+  ],
   "icons": [
-    { "src": "icons/slfa-icon.svg", "sizes": "192x192 512x512", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "icons/slfa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/slfa-icon-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    }
   ]
 }
