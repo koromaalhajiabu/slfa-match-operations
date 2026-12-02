@@ -950,3 +950,27 @@ tbody tr:hover td{background:#f4faf6}
 .auth-layout{position:relative;z-index:1}
 .auth-card{position:relative;z-index:1}
 @media(max-width:720px){.auth-screen::before{opacity:.085}}
+
+/* v1.16.2 — visible crest overlay inside the login card */
+.auth-card{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:rgba(255,255,255,.96);
+}
+.auth-card::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background-image:url("https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Coat_of_arms_of_Sierra_Leone.svg/1200px-Coat_of_arms_of_Sierra_Leone.svg.png");
+  background-repeat:no-repeat;
+  background-position:center 48%;
+  background-size:min(82%,340px) auto;
+  opacity:.19;
+}
+.auth-card>*{position:relative;z-index:1}
+@media(max-width:720px){
+  .auth-card::before{background-size:min(88%,310px) auto;opacity:.16}
+}
