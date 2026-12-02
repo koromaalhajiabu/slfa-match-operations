@@ -1,10 +1,10 @@
-const CACHE_NAME = "slfa-match-operations-shell-v1.16.1";
+const CACHE_NAME = "slfa-match-operations-shell-v1.16.2";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./offline.html",
   "./manifest.webmanifest",
-  "./assets/app.css?v=1.16.1",
+  "./assets/app.css?v=1.16.2",
   "./assets/app.js?v=1.14.0",
   "./icons/slfa-icon-192.png",
   "./icons/slfa-icon-512.webp"
