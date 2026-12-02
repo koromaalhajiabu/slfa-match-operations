@@ -943,3 +943,10 @@ tbody tr:hover td{background:#f4faf6}
     opacity:.075;
   }
 }
+
+/* v1.16.1 — foreground national crest on the login panel */
+.auth-screen::before{z-index:2;opacity:.105}
+.auth-brand,.auth-screen footer{position:relative;z-index:3}
+.auth-layout{position:relative;z-index:1}
+.auth-card{position:relative;z-index:1}
+@media(max-width:720px){.auth-screen::before{opacity:.085}}
