@@ -54,10 +54,11 @@ Other accounts are restricted to role and competition/club scope. Grant only the
 
 ## Technology
 
-- Static frontend hosted on GitHub Pages.
+- Static frontend hosted on GitHub Pages. Deployment artifacts are uniquely named per workflow run and retry attempt to prevent ambiguous artifact selection.
 - Supabase Auth and Postgres for identity and records.
 - Supabase Row Level Security (RLS) for database-enforced authorization.
 - Supabase Storage bucket `slfa-match-reports` for private supporting files.
+- Device-local IndexedDB drafts for team sheets and official reports; drafts require manual resume and online submission.
 - No service-role key or secret API key is included in browser code or this repository.
 
 ## First-time setup: register the initial Super Admin
@@ -130,7 +131,15 @@ Each competition stores its own named-substitute limit (3–15), maximum substit
 
 A submitted electronic team sheet must list between seven and eleven starting players, with a captain and goalkeeper chosen from that starting group. If fewer than eleven starters are listed, a reason is required. This reflects IFAB Law 3: a match may not start or continue with fewer than seven players; where a team starts with fewer than eleven under the competition's team-list rules, only players and substitutes named on the list may participate when they arrive. Named substitutes cannot exceed the competition's configured limit. The database enforces these rules; the browser checks are not the security boundary.
 
-For standard official competitions, the substitution settings should follow the applicable competition regulations (normally up to five substitutions, across three substitution opportunities, with half-time substitutions treated separately). IFAB Law 3 also permits specific higher limits for some senior 'A' international friendlies and other agreed matches; the competition settings allow up to eleven substitutions to cover those exceptional cases. Extra-time and return-substitution settings must only be enabled where the competition rules permit them. The configured substitution counts and opportunities are not yet enforced against a live in-match substitution event log; that requires a dedicated event-timeline workflow before the platform should be treated as a complete live match-event management system.
+For 2026/27, configure every competition from its approved regulations and the current IFAB Law 3. Official competitions may permit up to five used substitutes; competition rules state the number of named substitutes (three to fifteen) and applicable substitution opportunities. For the specified senior 'A' international friendly category, the 2026/27 Law permits up to eight used substitutes, or up to eleven where both teams agree and inform the referee in advance. Return substitutions are limited to youth, veterans, disability and grassroots football when authorised by the relevant football authority. The database validates named line-ups, player eligibility, configured substitute limits and configured substitution-opportunity limits against the append-only match-event timeline. The separate extra-time additional-substitute setting is retained as a competition rule, but its extra allowance still requires explicit database-side validation before it should be relied on in a live competition. Concussion-substitution protocols are not implemented as a dedicated workflow. See the [IFAB 2026/27 Law 3](https://www.theifab.com/laws/latest/the-players/) and [latest Law changes](https://theifab.com/law-changes/latest/).
+
+## Offline draft handling
+
+When a signed-in user is filling an electronic team sheet, referee report or Match Commissioner report, the form can be saved as a local draft in that browser's IndexedDB store. If the connection drops while one of those forms is open, submitting the form saves it locally instead of pretending that the server accepted it. Drafts are partitioned by the authenticated user ID.
+
+Local drafts are not official submissions, do not trigger SLFA review or notifications, and are not automatically uploaded in the background. Reconnect, sign in with the same account, open **Offline drafts**, resume the record and use the normal submit action. The server rechecks current permissions, match assignment, competition rules and deadlines. Attachments are deliberately excluded from local storage and must be selected again before submitting.
+
+Local browser storage is not encrypted by this application. Use this function only on a personal, screen-locked device; do not save player or match information on a shared/public device. The app still requires connectivity to sign in and submit records. Offline draft support is not a claim of full offline operation or FIFA certification.
 
 ## Deploy with GitHub Pages
 

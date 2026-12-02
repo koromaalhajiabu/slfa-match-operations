@@ -9,7 +9,7 @@
   const db = window.supabase.createClient(config.supabaseUrl, config.publishableKey, {
     auth: { autoRefreshToken:true, persistSession:true, detectSessionInUrl:true }
   });
-  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], official_accreditations:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], match_events:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, technical_health:null, technical_health_loading:false, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all" };
+  const state = { user:null, memberships:[], activeMembership:null, access_requests:[], all_memberships:[], page:"dashboard", tables:{}, matches:[], clubs:[], official_accreditations:[], competitions:[], venues:[], players:[], team_sheets:[], team_sheet_players:[], referee_reports:[], match_commissioner_reports:[], match_incidents:[], match_events:[], report_reviews:[], report_attachments:[], player_suspensions:[], audit_logs:[], match_officials:[], system_control:null, system_releases:[], system_control_events:[], activity_logs:[], notification_outbox:[], notification_preferences:null, provider_status:{email:false,sms:false,push:false,githubDeploy:false}, technical_health:null, technical_health_loading:false, audit_offset:0, activity_offset:0, command_matches:[], command_days:14, command_competition:"all", offline_drafts:[] };
   const labels = { super_admin:"Super Administrator", slfa_admin:"SLFA Administrator", competition_admin:"Competition Administrator", club_manager:"Club Manager", referee:"Referee", match_commissioner:"Match Commissioner", read_only_auditor:"Read-only Auditor", developer:"Koroma Leone Tech Developer" };
   const navItems = [
     ["admin","⚙","SLFA Administration",["super_admin","slfa_admin"]],
@@ -28,6 +28,7 @@
     ["review","✓","Review centre",["super_admin","slfa_admin","competition_admin","read_only_auditor"]],
     ["compliance","◈","Matchday compliance",["super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["notifications","♧","Notifications",["developer","super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
+    ["offline","◌","Offline drafts",["developer","super_admin","slfa_admin","competition_admin","club_manager","referee","match_commissioner","read_only_auditor"]],
     ["audit","⌁","Audit trail",["super_admin","slfa_admin","read_only_auditor"]],
     ["access","⚙","Access management",["super_admin"]],
     ["health","◉","Technical health",["developer"]],
@@ -335,7 +336,7 @@ function showMaintenanceScreen() {
       return;
     }
     if (roles.includes("super_admin") || roles.includes("slfa_admin")) {
-      const groups = [["OVERVIEW",["admin","dashboard","command"]],["COMPETITION SETUP",["competitions","clubs","players","matches"]],["MATCHDAY WORKFLOWS",["teamSheets","referee","commissioner","incidents","events","review","compliance","accreditation"]],["GOVERNANCE",["access","audit","notifications"]]];
+      const groups = [["OVERVIEW",["admin","dashboard","command"]],["COMPETITION SETUP",["competitions","clubs","players","matches"]],["MATCHDAY WORKFLOWS",["teamSheets","referee","commissioner","incidents","events","review","compliance","accreditation","offline"]],["GOVERNANCE",["access","audit","notifications"]]];
       $("#main-nav").innerHTML = groups.map(([heading,keys]) => {
         const items = visible.filter(item=>keys.includes(item[0]));
         return items.length ? '<div class="nav-group"><div class="nav-group-label">'+heading+'</div>'+links(items)+'</div>' : "";
@@ -361,13 +362,14 @@ function showMaintenanceScreen() {
     review:["ADMINISTRATION","Report review centre","Record review decisions, evidence and controlled report outcomes."],
     compliance:["MATCHDAY CONTROL","Matchday compliance","Monitor deadlines, missing submissions, outstanding incidents and supporting evidence."],
     notifications:["COMMUNICATIONS","Notifications","Delivery history, email, SMS and browser notification preferences."],
+    offline:["MATCHDAY CONTINUITY","Offline drafts","Locally saved team sheets and official reports. Reopen and submit when the connection returns."],
     audit:["GOVERNANCE","Audit trail","Chronological record of changes made to tracked match operations data."],
     access:["SYSTEM GOVERNANCE","Access management","Review registrations and assign or disable operational roles. Developer ownership and platform maintenance remain outside this workspace."],
     developer:["FIRST-TIME SETUP","SLFA onboarding","Invite the Association’s first Super Admin. Technical tools are kept separate below."],
     health:["TECHNICAL MONITORING","Technical health","Live checks for database access, authentication, Edge Functions, Storage, GitHub deployments and recorded failures."]
   };
   function renderPage(page) {
-    if (hasRole("developer") && page!=="health") page="developer";
+    if (hasRole("developer") && page!=="health" && page!=="offline") page="developer";
     else if (!hasRole("developer") && (page === "developer" || page === "health")) page="dashboard";
     if (!pageMeta[page]) page="dashboard";
     if (page === "access" && !hasRole("super_admin")) page = "admin";
@@ -375,11 +377,12 @@ function showMaintenanceScreen() {
     if (page === "command" && !state.memberships.some(m=>["super_admin","slfa_admin","competition_admin","read_only_auditor"].includes(m.role))) page = "dashboard";
     state.page=page; renderNav();
     const meta=pageMeta[page]; $("#page-eyebrow").textContent=meta[0]; $("#page-title").textContent=meta[1]; $("#page-description").textContent=meta[2];
-    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,accreditation:renderOfficialAccreditation,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,events:renderMatchEvents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,audit:renderAudit,access:renderAccess,developer:renderDeveloper,health:renderTechnicalHealth};
+    const renderers = {admin:renderSLFAAdministration,dashboard:renderDashboard,command:renderCommandCentre,matches:renderMatches,competitions:renderCompetitions,clubs:renderClubs,accreditation:renderOfficialAccreditation,players:renderPlayers,teamSheets:renderTeamSheets,referee:renderReferee,commissioner:renderCommissioner,incidents:renderIncidents,events:renderMatchEvents,review:renderReview,compliance:renderCompliance,notifications:renderNotifications,offline:renderOfflineDrafts,audit:renderAudit,access:renderAccess,developer:renderDeveloper,health:renderTechnicalHealth};
     $("#page-content").innerHTML = (renderers[page] || renderDashboard)();
     $("#workspace").hidden=false;
     applySystemMode();
     recordActivity("page_view",page,{role:roleNames().join(",")});
+    if(page==="offline") refreshOfflineDrafts().catch(error=>toast(errorMessage(error),"error"));
   }
   function card(title,value,foot,icon) {
     return '<div class="stat-card"><div class="stat-top"><span>'+title+'</span><span class="stat-icon">'+icon+'</span></div><div class="stat-value">'+value+'</div><div class="stat-foot">'+foot+'</div></div>';
@@ -412,11 +415,18 @@ function showMaintenanceScreen() {
       const commReportOk=s=>["submitted","reviewed"].includes(String(s||"").toLowerCase());
       const homeSheetOk=sheetOk(x.home_team_sheet_status),awaySheetOk=sheetOk(x.away_team_sheet_status);
       const hasVenue=Boolean(x.venue_name),hasReferee=Boolean(x.referee_assigned),hasCommissioner=Boolean(x.commissioner_assigned);
-      const preMatchReady=hasVenue&&hasReferee&&hasCommissioner&&homeSheetOk&&awaySheetOk;
+      const matchRecord=state.matches.find(match=>match.id===x.match_id);
+      const assignedReferee=matchRecord?.referee_user_id||state.match_officials.find(official=>official.match_id===x.match_id&&["referee","main_referee","match_referee"].includes(String(official.official_role||"").toLowerCase())&&["appointed","accepted"].includes(official.appointment_status))?.official_user_id;
+      const assignedCommissioner=matchRecord?.commissioner_user_id||state.match_officials.find(official=>official.match_id===x.match_id&&["match_commissioner","commissioner"].includes(String(official.official_role||"").toLowerCase())&&["appointed","accepted"].includes(official.appointment_status))?.official_user_id;
+      const refereeAccreditationValid=hasReferee&&Boolean(assignedReferee)&&validOfficialAccreditation(assignedReferee,"referee",x.competition_id);
+      const commissionerAccreditationValid=hasCommissioner&&Boolean(assignedCommissioner)&&validOfficialAccreditation(assignedCommissioner,"match_commissioner",x.competition_id);
+      const preMatchReady=hasVenue&&hasReferee&&hasCommissioner&&refereeAccreditationValid&&commissionerAccreditationValid&&homeSheetOk&&awaySheetOk;
       const issues=[],actions=[];
       if(!hasVenue)issues.push("Venue not assigned");
       if(!hasReferee)issues.push("Referee not appointed");
       if(!hasCommissioner)issues.push("Match Commissioner not appointed");
+      else if(!commissionerAccreditationValid)issues.push("Match Commissioner accreditation missing, unverified or expired");
+      if(hasReferee&&!refereeAccreditationValid)issues.push("Referee accreditation missing, unverified or expired");
       const addDeadlineAction=(type,deadline,reason)=>{
         const at=new Date(deadline).getTime(),overdue=Number.isFinite(at)&&at<now,dueSoon=Number.isFinite(at)&&at<=now+day;
         actions.push({type,deadline,reason,overdue,dueSoon});
@@ -447,11 +457,11 @@ function showMaintenanceScreen() {
       const dueSoonActions=actions.filter(a=>!a.overdue&&a.dueSoon).length;
       let status="ready";
       if(future){
-        status=preMatchReady?"ready":(overdueActions||!hasVenue||!hasReferee||!hasCommissioner?"attention":"preparation");
+        status=preMatchReady?"ready":(overdueActions||!hasVenue||!hasReferee||!hasCommissioner||(hasReferee&&!refereeAccreditationValid)||(hasCommissioner&&!commissionerAccreditationValid)?"attention":"preparation");
       }else{
         status=overdueActions?"overdue":(issues.length?"follow_up":"complete");
       }
-      return {...x,future,homeSheetOk,awaySheetOk,preMatchReady,issues,actions,openIncidents,overdueActions,dueSoonActions,status};
+      return {...x,future,homeSheetOk,awaySheetOk,refereeAccreditationValid,commissionerAccreditationValid,preMatchReady,issues,actions,openIncidents,overdueActions,dueSoonActions,status};
     });
     const actionItems=rows.flatMap(r=>r.actions.map(a=>({...a,match:r}))).sort((a,b)=>new Date(a.deadline)-new Date(b.deadline));
     const summary={matches:rows.length,upcoming:rows.filter(r=>r.future).length,ready:rows.filter(r=>r.future&&r.preMatchReady).length,
@@ -481,7 +491,7 @@ function showMaintenanceScreen() {
       return '<tr><td class="td-strong">'+esc(r.match_number||"—")+'<small class="command-subline">'+esc(r.competition_name||n.competition)+'</small></td>'+
         '<td class="td-strong">'+esc(r.home_club_name||n.home)+' vs '+esc(r.away_club_name||n.away)+'</td><td>'+safeDate(r.kickoff_at)+'</td>'+
         '<td>'+esc(r.venue_name||"Not assigned")+'</td><td><span class="command-state '+esc(r.status)+'">'+esc(commandStatusLabel(r.status))+'</span></td>'+
-        '<td>'+sheetText+'</td><td>Referee: '+(r.referee_assigned?"Appointed":"Missing")+'<br>Commissioner: '+(r.commissioner_assigned?"Appointed":"Missing")+'</td>'+
+        '<td>'+sheetText+'</td><td>Referee: '+(r.referee_assigned?"Appointed":"Missing")+' · '+(r.refereeAccreditationValid?"Accreditation valid":"Accreditation issue")+'<br>Commissioner: '+(r.commissioner_assigned?"Appointed":"Missing")+' · '+(r.commissionerAccreditationValid?"Accreditation valid":"Accreditation issue")+'</td>'+
         '<td>'+reportText+'</td><td>'+r.openIncidents+'</td><td>'+issueText+'</td></tr>';
     });
     const compRows=model.groups.map(g=>'<tr><td class="td-strong">'+esc(g.name)+'</td><td>'+g.matches+'</td><td>'+g.ready+'</td><td>'+(g.overdue?'<span class="command-number danger">'+g.overdue+'</span>':"0")+'</td><td>'+g.incidents+'</td></tr>');
@@ -757,6 +767,142 @@ function showMaintenanceScreen() {
     const allowed=hasRole("referee")||hasRole("match_commissioner")||isAdmin();
     return '<section class="table-panel"><div class="toolbar"><div class="table-head"><div><h3>Incident register</h3><p class="muted" style="font-size:10px;margin:4px 0 0">Incidents are tied to a match and submitting official</p></div></div>'+(allowed?'<button class="button primary small" data-action="new-incident">＋ Log incident</button>':"")+'</div>'+table(["Fixture","Type","Minute","Severity","Status","Description"],rows,"No incidents have been logged.")+'</section>';
   }
+
+  const offlineDraftFormIds=["team-sheet-form","referee-form","commissioner-form"];
+  const offlineDraftLabels={"team-sheet-form":"Electronic team sheet","referee-form":"Referee match report","commissioner-form":"Match Commissioner report"};
+  function openOfflineDraftDb(){
+    return new Promise((resolve,reject)=>{
+      if(!("indexedDB" in window)){reject(new Error("This browser does not support local offline drafts."));return;}
+      const request=indexedDB.open("slfa-match-operations-drafts",1);
+      request.onupgradeneeded=()=>{
+        const database=request.result;
+        if(!database.objectStoreNames.contains("drafts"))database.createObjectStore("drafts",{keyPath:"id"});
+      };
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error||new Error("Could not open local draft storage."));
+    });
+  }
+  function offlineDraftId(){
+    return window.crypto?.randomUUID?window.crypto.randomUUID():"draft-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+  }
+  async function putOfflineDraft(draft){
+    const database=await openOfflineDraftDb();
+    return new Promise((resolve,reject)=>{
+      const transaction=database.transaction("drafts","readwrite");
+      transaction.objectStore("drafts").put(draft);
+      transaction.oncomplete=()=>{database.close();resolve(draft);};
+      transaction.onerror=()=>{const error=transaction.error;database.close();reject(error||new Error("Draft could not be stored on this device."));};
+      transaction.onabort=()=>{const error=transaction.error;database.close();reject(error||new Error("Draft storage was cancelled."));};
+    });
+  }
+  async function getOfflineDrafts(){
+    const database=await openOfflineDraftDb();
+    return new Promise((resolve,reject)=>{
+      const transaction=database.transaction("drafts","readonly");
+      const request=transaction.objectStore("drafts").getAll();
+      request.onsuccess=()=>{
+        const rows=(request.result||[]).filter(row=>row.userId===state.user?.id).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+        database.close();resolve(rows);
+      };
+      request.onerror=()=>{const error=request.error;database.close();reject(error||new Error("Could not read local drafts."));};
+    });
+  }
+  async function getOfflineDraft(id){
+    const database=await openOfflineDraftDb();
+    return new Promise((resolve,reject)=>{
+      const transaction=database.transaction("drafts","readonly");
+      const request=transaction.objectStore("drafts").get(id);
+      request.onsuccess=()=>{const row=request.result;database.close();resolve(row&&row.userId===state.user?.id?row:null);};
+      request.onerror=()=>{const error=request.error;database.close();reject(error||new Error("Could not open this local draft."));};
+    });
+  }
+  async function deleteOfflineDraftRecord(id){
+    const database=await openOfflineDraftDb();
+    return new Promise((resolve,reject)=>{
+      const transaction=database.transaction("drafts","readwrite");
+      transaction.objectStore("drafts").delete(id);
+      transaction.oncomplete=()=>{database.close();resolve(true);};
+      transaction.onerror=()=>{const error=transaction.error;database.close();reject(error||new Error("Could not remove the local draft."));};
+    });
+  }
+  function ensureOfflineDraftIdField(form,id){
+    let input=form.querySelector('[name="offline_draft_id"]');
+    if(!input){input=document.createElement("input");input.type="hidden";input.name="offline_draft_id";form.appendChild(input);}
+    input.value=id;
+  }
+  async function saveOfflineDraft(form){
+    if(!state.user?.id)throw new Error("Sign in before saving a local draft.");
+    if(!offlineDraftFormIds.includes(form.id))throw new Error("This form is not supported by offline drafts.");
+    const fields={},multiValues={};
+    for(const element of Array.from(form.elements)){
+      if(!element.name||element.name==="offline_draft_id"||element.type==="file"||element.type==="submit"||element.type==="button")continue;
+      if(element.multiple)multiValues[element.name]=Array.from(element.selectedOptions||[]).map(option=>option.value);
+      else if(element.type==="checkbox")fields[element.name]=Boolean(element.checked);
+      else if(element.type==="radio"){if(element.checked)fields[element.name]=element.value;}
+      else fields[element.name]=element.value;
+    }
+    const existingId=form.querySelector('[name="offline_draft_id"]')?.value;
+    const id=existingId||offlineDraftId();
+    const existing=existingId?await getOfflineDraft(existingId):null;
+    const fileInput=form.querySelector('input[type="file"][name="attachment"]');
+    const draft={id,userId:state.user.id,formId:form.id,label:offlineDraftLabels[form.id],fields,multiValues,
+      attachmentNotSaved:Boolean(fileInput?.files?.length),createdAt:existing?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};
+    await putOfflineDraft(draft);
+    ensureOfflineDraftIdField(form,id);
+    state.offline_drafts=await getOfflineDrafts();
+    return draft;
+  }
+  async function refreshOfflineDrafts(){
+    state.offline_drafts=await getOfflineDrafts();
+    if(state.page==="offline")$("#page-content").innerHTML=renderOfflineDrafts();
+  }
+  function renderOfflineDrafts(){
+    const rows=(state.offline_drafts||[]).map(draft=>{
+      const matchId=draft.fields?.match_id,match=matchId?byId(state.matches,matchId):null;
+      const fixture=match?matchNames(match).home+" vs "+matchNames(match).away:"Fixture not currently loaded";
+      const actions='<button class="button primary small" data-action="resume-offline-draft" data-id="'+esc(draft.id)+'">Resume</button> <button class="button light small" data-action="delete-offline-draft" data-id="'+esc(draft.id)+'">Delete</button>';
+      return '<tr><td class="td-strong">'+esc(draft.label)+'</td><td>'+esc(fixture)+'</td><td>'+safeDate(draft.updatedAt)+'</td><td>'+(draft.attachmentNotSaved?'Reattach file when online':'No file saved')+'</td><td>'+actions+'</td></tr>';
+    });
+    return '<section class="panel"><div class="panel-head"><div><h3>Drafts saved on this device</h3><p>These records are private to this browser profile and your signed-in account. They are not submitted to SLFA, and attachments are not stored locally.</p></div></div><p class="muted">Reconnect to the internet, resume a draft and use the normal submit button. The server will re-check your current role, fixture assignment, competition rules and deadlines.</p><p class="muted"><strong>Device privacy:</strong> local drafts are not encrypted by this application. Use only a personal, screen-locked device. Do not save personal data on a shared or public device.</p></section>'+
+      '<section class="table-panel"><div class="table-head"><div><h3>Offline draft queue · '+rows.length+'</h3></div></div>'+table(["Form","Fixture","Last saved","Attachment","Actions"],rows,"No local drafts have been saved for this account.")+'</section>';
+  }
+  function applyOfflineDraftToForm(form,draft,excluded=[]){
+    const skip=new Set(excluded);
+    for(const [name,value] of Object.entries(draft.fields||{})){
+      if(skip.has(name)||name==="offline_draft_id")continue;
+      const element=form.elements.namedItem(name);
+      if(!element||typeof element.length==="number"&&element.tagName===undefined)continue;
+      if(element.type==="checkbox")element.checked=Boolean(value);
+      else element.value=value??"";
+    }
+    for(const [name,values] of Object.entries(draft.multiValues||{})){
+      const element=form.elements.namedItem(name);
+      if(element?.multiple){
+        const chosen=new Set(values||[]);
+        Array.from(element.options).forEach(option=>option.selected=chosen.has(option.value));
+      }
+    }
+    ensureOfflineDraftIdField(form,draft.id);
+    if(draft.attachmentNotSaved)toast("This draft did not retain its attachment. Reattach the supporting file before submitting.","error");
+  }
+  async function resumeOfflineDraft(id){
+    const draft=await getOfflineDraft(id);
+    if(!draft)throw new Error("This local draft is unavailable or belongs to another account.");
+    if(!navigator.onLine){toast("Reconnect before resuming and submitting this draft.","error");return;}
+    if(draft.formId==="team-sheet-form")newTeamSheet(null,draft);
+    else if(draft.formId==="referee-form")newRefereeReport(null,draft);
+    else if(draft.formId==="commissioner-form")newCommissionerReport(null,draft);
+    else throw new Error("This draft type is no longer supported.");
+  }
+  async function deleteOfflineDraft(id){
+    const draft=await getOfflineDraft(id);
+    if(!draft)return;
+    if(!window.confirm("Delete this local draft from this device?"))return;
+    await deleteOfflineDraftRecord(id);
+    await refreshOfflineDrafts();
+    toast("Local draft deleted.");
+  }
+
   function renderReview() {
     const items=[
       ...state.referee_reports.map(r=>({type:"referee",record:r,match:byId(state.matches,r.match_id)})),
@@ -1164,7 +1310,8 @@ function showMaintenanceScreen() {
   }
   function closeModal(){ $("#app-modal").close(); $("#modal-content").innerHTML=""; }
   function modalForm(form,body,submitText="Save record") {
-    return '<form id="'+form+'" class="modal-form">'+body+'<div class="form-actions"><button class="button light" type="button" data-action="close-modal">Cancel</button><button class="button primary" type="submit">'+submitText+'</button></div></form>';
+    const offlineButton=offlineDraftFormIds.includes(form)?'<button class="button light" type="button" data-action="save-offline-draft">Save offline draft</button>':"";
+    return '<form id="'+form+'" class="modal-form">'+body+'<div class="form-actions"><button class="button light" type="button" data-action="close-modal">Cancel</button>'+offlineButton+'<button class="button primary" type="submit">'+submitText+'</button></div></form>';
   }
   function newCompetition(competitionId=null) {
     const c=competitionId?byId(state.competitions,competitionId):null;
@@ -1224,7 +1371,7 @@ function showMaintenanceScreen() {
       field("Date of birth","date_of_birth","date","")+field("Shirt number","shirt_number","number",'min="1" max="99"')+
       field("Position","position","text",'placeholder="Goalkeeper, Defender, Midfielder, Forward…"')+'</div>'));
   }
-  function newTeamSheet(sheetId=null) {
+  function newTeamSheet(sheetId=null,offlineDraft=null) {
     const editing=sheetId?byId(state.team_sheets,sheetId):null;
     if(editing&&editing.status!=="returned_for_correction"){toast("Only returned team sheets can be edited here.","error");return;}
     if(editing&&!isAdmin()&&editing.submitted_by!==state.user.id){toast("Only the submitting club manager can correct this team sheet.","error");return;}
@@ -1300,12 +1447,27 @@ function showMaintenanceScreen() {
       matchSel.addEventListener("change",()=>{const m=byId(state.matches,matchSel.value);if(m&&clubSel.value&&!([m.home_club_id,m.away_club_id].includes(clubSel.value))){clubSel.value="";refreshPlayerOptions();}});
     }
     refreshSubstituteHint();
+    if(offlineDraft){
+      const values=offlineDraft.fields||{};
+      matchSel.value=values.match_id||"";
+      matchSel.dispatchEvent(new Event("change",{bubbles:true}));
+      clubSel.value=values.club_id||"";
+      clubSel.dispatchEvent(new Event("change",{bubbles:true}));
+      applyOfflineDraftToForm($("#team-sheet-form"),offlineDraft,["match_id","club_id","starting_players","sub_players","captain_player_id","goalkeeper_player_id"]);
+      const starters=new Set(offlineDraft.multiValues?.starting_players||[]);
+      const substitutes=new Set(offlineDraft.multiValues?.sub_players||[]);
+      Array.from(startSel.options).forEach(option=>option.selected=starters.has(option.value));
+      Array.from(subSel.options).forEach(option=>option.selected=substitutes.has(option.value));
+      refreshLineupChoices();
+      captainSel.value=values.captain_player_id||"";
+      goalkeeperSel.value=values.goalkeeper_player_id||"";
+    }
   }
   function reportMatchOptions(role) {
     const matches=(role==="referee"||role==="commissioner")?assignedMatches(role):state.matches;
     return options(matches,"id",m=>{const n=matchNames(m);return n.home+" vs "+n.away+" · "+dateOnly(m.kickoff_at);});
   }
-  function newRefereeReport(reportId=null) {
+  function newRefereeReport(reportId=null,offlineDraft=null) {
     const existing=reportId?byId(state.referee_reports,reportId):null;
     if(existing&&existing.status!=="returned"){toast("Only returned referee reports can be edited.","error");return;}
     if(existing&&!isGlobalAdmin()&&existing.submitted_by!==state.user.id){toast("Only the submitting referee can correct this report.","error");return;}
@@ -1327,8 +1489,9 @@ function showMaintenanceScreen() {
       '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>';
     openModal(existing?"Correct returned referee report":"Submit referee match report",existing?"Update the report and resubmit it for administrative review.":"Enter the verified match outcome and key referee observations.",modalForm("referee-form",markup));
     if(existing)$("#referee-form").elements.match_id.value=existing.match_id;
+    if(offlineDraft)applyOfflineDraftToForm($("#referee-form"),offlineDraft);
   }
-  function newCommissionerReport(reportId=null) {
+  function newCommissionerReport(reportId=null,offlineDraft=null) {
     const existing=reportId?byId(state.match_commissioner_reports,reportId):null;
     if(existing&&existing.status!=="returned"){toast("Only returned commissioner reports can be edited.","error");return;}
     if(existing&&!isGlobalAdmin()&&existing.submitted_by!==state.user.id){toast("Only the submitting commissioner can correct this report.","error");return;}
@@ -1349,6 +1512,7 @@ function showMaintenanceScreen() {
       '<div class="field full"><label>Supporting file <small>Optional · PDF, JPG, PNG or DOCX · maximum 15 MB.</small><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.docx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label></div></div>';
     openModal(existing?"Correct returned commissioner report":"Submit match commissioner report",existing?"Update the report and resubmit it for administrative review.":"Record match organisation, safety, venue and officials’ performance.",modalForm("commissioner-form",markup));
     if(existing)$("#commissioner-form").elements.match_id.value=existing.match_id;
+    if(offlineDraft)applyOfflineDraftToForm($("#commissioner-form"),offlineDraft);
   }
   function newIncident() {
     const allowed=hasRole("referee")||hasRole("match_commissioner")||isAdmin();
@@ -1584,6 +1748,7 @@ function showMaintenanceScreen() {
       }
       toast("Review decision recorded.");
     }
+    if(data.offline_draft_id)await deleteOfflineDraftRecord(data.offline_draft_id);
     recordActivity("form_completed",state.page,{form_id:form.id});
     closeModal();
     if(isGlobalAdmin()||hasRole("developer"))await kickNotificationDispatcher();
@@ -1644,14 +1809,37 @@ function showMaintenanceScreen() {
     if(b.dataset.page){renderPage(b.dataset.page);return;}
     const a=b.dataset.action;
     if(state.user?.id)recordActivity("ui_action",state.page,{action:a,page_target:b.dataset.page||null,record_id:b.dataset.id||null,match_id:b.dataset.match||null});
+    if(a==="resume-offline-draft")resumeOfflineDraft(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));
+    if(a==="delete-offline-draft")deleteOfflineDraft(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));
     if(a==="refresh-tech-health")refreshTechnicalHealth().catch(err=>{state.technical_health_loading=false;toast(errorMessage(err),"error");renderPage("health");});
     if(a==="admin-refresh"){loadData().then(()=>renderPage("admin")).catch(err=>toast(errorMessage(err),"error"));}
     if(a==="provision-slfa-admin")openSLFAInvitation();
     if(a==="new-competition")newCompetition();if(a==="edit-competition")newCompetition(b.dataset.id);if(a==="new-club")newClub();if(a==="upload-club-crest")uploadClubCrest(b.dataset.id);if(a==="new-accreditation")newAccreditation();if(a==="review-accreditation")reviewAccreditation(b.dataset.id);if(a==="view-accreditation-document")viewAccreditationDocument(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="new-match")newMatch();if(a==="new-venue")newVenue();if(a==="new-appointment")newAppointment();if(a==="new-player")newPlayer();if(a==="print-team-sheet")printTeamSheet(b.dataset.id);if(a==="verify-team-sheet")verifyTeamSheet(b.dataset.id,b.dataset.stage,b.dataset.decision).catch(err=>toast(errorMessage(err),"error"));if(a==="new-team-sheet")newTeamSheet();if(a==="edit-returned-sheet")newTeamSheet(b.dataset.id);if(a==="new-referee-report")newRefereeReport();if(a==="edit-referee-report")newRefereeReport(b.dataset.id);if(a==="new-commissioner-report")newCommissionerReport();if(a==="edit-commissioner-report")newCommissionerReport(b.dataset.id);if(a==="new-incident")newIncident();if(a==="new-match-event")newMatchEvent();if(a==="review-record")reviewRecord(b.dataset.type,b.dataset.id,b.dataset.match);if(a==="view-evidence")viewEvidence(b.dataset.match).catch(err=>toast(errorMessage(err),"error"));if(a==="export-compliance")exportComplianceCsv();if(a==="export-command-centre")exportCommandCentreCsv();if(a==="new-suspension")newSuspension(b.dataset.player);if(a==="lift-suspension")setSuspensionStatus(b.dataset.suspension,"lifted").catch(err=>toast(errorMessage(err),"error"));if(a==="reopen-team-sheet")reopenTeamSheet(b.dataset.id);if(a==="assign-role")newMembership(b.dataset.user);if(a==="disable-membership")disableMembership(b.dataset.membership).catch(err=>toast(errorMessage(err),"error"));if(a==="reject-access")rejectAccessRequest(b.dataset.user).catch(err=>toast(errorMessage(err),"error"));if(a==="freeze-system")openSystemControl("frozen");if(a==="suspend-system")openSystemControl("suspended");if(a==="activate-system")openSystemControl("active");if(a==="prepare-release")openReleaseForm();if(a==="deploy-system")launchDeployment().catch(err=>toast(errorMessage(err),"error"));if(a==="mark-release-deployed")markReleaseDeployed(b.dataset.id).catch(err=>toast(errorMessage(err),"error"));if(a==="configure-providers")openProviderSettings();if(a==="generate-vapid")generateBrowserPushKeys().catch(err=>toast(errorMessage(err),"error"));if(a==="test-notifications")testNotificationProviders().catch(err=>toast(errorMessage(err),"error"));if(a==="retry-failed-notifications")retryFailedNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="dispatch-notifications")dispatchNotifications().catch(err=>toast(errorMessage(err),"error"));if(a==="load-more-operations")loadMoreDeveloperEvents().catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data")inspectDeveloperTable(b.dataset.table).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-data-page")inspectDeveloperTable(b.dataset.table,Number(b.dataset.offset||0)).catch(err=>toast(errorMessage(err),"error"));if(a==="inspect-operation")inspectOperation(b.dataset.index);if(a==="edit-notification-preferences")newNotificationPreferences();if(a==="enable-browser-push")enableBrowserPush().catch(err=>toast(errorMessage(err),"error"));
   });
-  $("#modal-content").addEventListener("click",e=>{if(e.target.closest('[data-action="close-modal"]'))closeModal();});
+  $("#modal-content").addEventListener("click",e=>{
+    const saveButton=e.target.closest('[data-action="save-offline-draft"]');
+    if(saveButton){
+      const form=saveButton.closest("form.modal-form");
+      if(!form)return;
+      saveButton.disabled=true;
+      saveOfflineDraft(form).then(()=>{
+        closeModal();renderPage("offline");
+        toast("Draft saved on this device. It has not been submitted to SLFA.");
+      }).catch(error=>toast(errorMessage(error),"error")).finally(()=>{if(saveButton.isConnected)saveButton.disabled=false;});
+      return;
+    }
+    if(e.target.closest('[data-action="close-modal"]'))closeModal();
+  });
   $("#modal-content").addEventListener("submit",async e=>{
     if(!e.target.matches("form.modal-form"))return;e.preventDefault();
+    if(offlineDraftFormIds.includes(e.target.id)&&!navigator.onLine){
+      try{
+        await saveOfflineDraft(e.target);
+        closeModal();renderPage("offline");
+        toast("Connection unavailable. Draft saved on this device; it has not been submitted.");
+      }catch(error){toast(errorMessage(error),"error");}
+      return;
+    }
     const btn=e.target.querySelector('button[type="submit"]');btn.disabled=true;btn.textContent="Saving…";
     try{await submitForm(e.target);}catch(err){toast(errorMessage(err),"error");}
     finally{if(btn.isConnected){btn.disabled=false;btn.textContent="Save record";}}
@@ -1682,7 +1870,7 @@ function showMaintenanceScreen() {
     const steps = ios
       ? "<ol><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>.</li></ol>"
       : "<ol><li>Open the browser menu (⋮).</li><li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm the installation.</li></ol>";
-    content.innerHTML = '<div class="modal-head"><div><p class="eyebrow">PHONE INSTALLATION</p><h2>Install SLFA Match Operations</h2><p>Use the application from your phone home screen.</p></div><button class="modal-close" type="button" data-action="close-modal">×</button></div><div class="pwa-help">'+steps+'<p>Installation creates an app-style shortcut. A network connection is still required for sign-in, database updates and match submissions. Offline mode provides an information screen; it does not store or submit match records offline.</p></div>';
+    content.innerHTML = '<div class="modal-head"><div><p class="eyebrow">PHONE INSTALLATION</p><h2>Install SLFA Match Operations</h2><p>Use the application from your phone home screen.</p></div><button class="modal-close" type="button" data-action="close-modal">×</button></div><div class="pwa-help">'+steps+'<p>Installation creates an app-style shortcut. Sign-in and server submissions still require internet. While signed in, you can save team-sheet and official-report form drafts locally, then resume and submit them when online. Files are not saved in local drafts.</p></div>';
     if (!dialog.open) dialog.showModal();
   }
   async function installApp() {
@@ -1711,6 +1899,7 @@ function showMaintenanceScreen() {
     installButtons.forEach(button => button.hidden = true);
   });
   window.addEventListener("online", updateNetworkStatus);
+  window.addEventListener("online",()=>{if(state.user?.id)refreshOfflineDrafts().catch(error=>console.warn("Offline draft refresh:",error));});
   window.addEventListener("offline", updateNetworkStatus);
   updateNetworkStatus();
   if ("serviceWorker" in navigator && location.protocol === "https:") {
